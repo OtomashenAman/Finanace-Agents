@@ -54,6 +54,7 @@ import { VendorPortalPage } from "@/features/finance-pod/portal-page"
 import { AiMonitoringPage } from "@/features/monitoring/ai-monitoring-page"
 import { OverviewPage } from "@/features/overview/overview-page"
 import { CasePage } from "@/features/service-pod/case-page"
+import { CustomerTrailPage } from "@/features/service-pod/trail-page"
 import { CasesPage, LegacyWorkflowCases } from "@/features/service-pod/cases-page"
 import { LegacyQueue, MyQueuePage } from "@/features/service-pod/queue-pages"
 import { SourcesPage } from "@/features/service-pod/sources-page"
@@ -106,6 +107,7 @@ const router = createBrowserRouter([
               { path: "/pod", element: <DashboardPage /> },
               { path: "/pod/cases", element: <CasesPage /> },
               { path: "/pod/cases/:caseId", element: <CasePage /> },
+              { path: "/pod/customers/:entityId/:customerId", element: <CustomerTrailPage /> },
               { path: "/pod/queue", element: <MyQueuePage /> },
               { path: "/pod/inbox", element: <LegacyQueue type="log" /> },
               { path: "/pod/review", element: <LegacyQueue type="review" /> },

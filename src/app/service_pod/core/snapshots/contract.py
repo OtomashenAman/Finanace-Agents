@@ -33,6 +33,9 @@ class Collection(StrEnum):
     CASH_POSITION = "cash_position"
     BALANCE_SHEETS = "balance_sheets"
     CLOSE_STATUS = "close_status"
+    VENDORS = "vendors"  # suppliers / candidates paid through AP
+    BILLS = "bills"  # their invoices (bills in QuickBooks)
+    BILL_PAYMENTS = "bill_payments"
 
 
 class Basis(StrEnum):
@@ -108,6 +111,51 @@ class Invoice(_Row):
         if self.balance < 0 or self.balance > self.original_amount:
             raise ValueError(f"invoice {self.number}: balance must be between 0 and the amount")
         return self
+
+
+TermsDays = Annotated[int, Field(ge=0, le=365)]
+
+
+class Vendor(_Row):
+    """A supplier or candidate paid through accounts payable."""
+
+    id: Id
+    name: Name
+    email: EmailStr | None = None
+    terms: Name | None = None  # as the books name them, e.g. "Net 30"
+    terms_days: TermsDays | None = None  # their due days, when the books define them
+
+
+class Bill(_Row):
+    """A supplier / candidate invoice entered in the books. Numbers are the supplier's own:
+    two suppliers can use the same one."""
+
+    id: Id
+    number: Id
+    vendor_id: Id
+    txn_date: date  # the bill date: when it was received and entered
+    due_date: date | None = None  # as the books computed it
+    amount: Annotated[Money, Field(ge=0)]
+    balance: Annotated[Money, Field(ge=0)]  # still to pay
+    terms: Name | None = None
+    terms_days: TermsDays | None = None
+    memo: Text | None = None
+
+
+class BillApplication(_Row):
+    bill_id: Id
+    amount: Annotated[Money, Field(gt=0)]
+
+
+class BillPayment(_Row):
+    """A payment made to a supplier, and the bills it paid."""
+
+    id: Id
+    vendor_id: Id
+    date: date
+    amount: Annotated[Money, Field(gt=0)]
+    reference: Id | None = None  # check / transfer reference
+    applied: list[BillApplication] = []
 
 
 class Allocation(_Row):
@@ -247,6 +295,9 @@ class SnapshotDocument(BaseModel):
     cash_position: CashPosition | None = None
     balance_sheets: list[BalanceSheet] | None = None
     close_status: list[CloseStatus] | None = None
+    vendors: list[Vendor] | None = None
+    bills: list[Bill] | None = None
+    bill_payments: list[BillPayment] | None = None
 
     @property
     def coverage(self) -> list[Collection]:
@@ -270,6 +321,23 @@ class SnapshotDocument(BaseModel):
         _unique(self.bank_receipts, "reference", "bank_receipts")
         _unique(self.balance_sheets, "period", "balance_sheets")
         _unique(self.close_status, "period", "close_status")
+        vendors = _unique(self.vendors, "id", "vendors")
+        bills = _unique(self.bills, "id", "bills")
+        _unique(self.bill_payments, "id", "bill_payments")
+        if self.vendors is not None:
+            for bill in self.bills or []:
+                if bill.vendor_id not in vendors:
+                    raise ValueError(f"bill {bill.number}: unknown vendor {bill.vendor_id}")
+            for bp in self.bill_payments or []:
+                if bp.vendor_id not in vendors:
+                    raise ValueError(f"bill payment {bp.id}: unknown vendor {bp.vendor_id}")
+        if self.bills is not None:
+            for bp in self.bill_payments or []:
+                for applied in bp.applied:
+                    if applied.bill_id not in bills:
+                        raise ValueError(f"bill payment {bp.id}: unknown bill {applied.bill_id}")
+                if sum((a.amount for a in bp.applied), Decimal(0)) > bp.amount:
+                    raise ValueError(f"bill payment {bp.id}: applied more than it paid")
 
         if self.customers is not None:
             for inv in self.invoices or []:

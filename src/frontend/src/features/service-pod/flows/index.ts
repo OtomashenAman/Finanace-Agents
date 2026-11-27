@@ -6,6 +6,7 @@
  * Workflows without an entry still work: a card, a cases list and the generic case screens.
  */
 import type { WorkflowKey } from "../api"
+import { apFollowups } from "./ap-followups"
 import { arCollections } from "./ar-collections"
 import { bankRecon } from "./bank-recon"
 import { fpaTrend } from "./fpa-trend"
@@ -14,6 +15,7 @@ import { treasury } from "./treasury"
 import type { FlowUi } from "./types"
 
 export const FLOW_UI: Partial<Record<WorkflowKey, FlowUi>> = {
+  ap_followups: apFollowups,
   ar_collections: arCollections,
   bank_recon: bankRecon,
   fpa_trend: fpaTrend,

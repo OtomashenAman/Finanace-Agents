@@ -9,7 +9,7 @@ import { Card, Empty, LoadError, Loading, Pill } from "../../components/bits"
 import { JourneyStrip } from "../../components/case-steps"
 import { WorkflowWorkspace } from "../../components/workspace"
 import { useArPortfolio, useCompose, useCreateCase, useCreateDraft } from "../../hooks"
-import { CASE_STATUS } from "../../labels"
+import { CASE_STATUS, customerTrailPath } from "../../labels"
 import { attempt } from "../../ui"
 import { fmt } from "../shared"
 import { Kpi, SourceLine, StackedBar, Toolbar } from "../shared-ui"
@@ -152,7 +152,15 @@ export function ArPortfolioPage() {
                       <tbody className="divide-y">
                         {visible.map((cust) => (
                           <tr key={cust.customer_id} className="hover:bg-secondary/30">
-                            <td className="py-2 pr-3 font-medium text-brand-navy">{cust.name}</td>
+                            <td className="py-2 pr-3 font-medium text-brand-navy">
+                              {data.snapshot ? (
+                                <Link to={customerTrailPath(data.snapshot.entity.id, cust.customer_id)} className="hover:underline" title="Customer trail: every agent's work for this customer">
+                                  {cust.name}
+                                </Link>
+                              ) : (
+                                cust.name
+                              )}
+                            </td>
                             <td className="py-2 pr-3 text-right tabular-nums">{fmt(cust.overdue, data.currency)}</td>
                             <td className={`py-2 pr-3 text-right tabular-nums ${cust.max_days_overdue > 90 ? "text-red-800" : ""}`}>{cust.max_days_overdue}</td>
                             <td className="py-2 pr-3 text-right tabular-nums" title={cust.invoices.map((i) => i.number).join(", ")}>

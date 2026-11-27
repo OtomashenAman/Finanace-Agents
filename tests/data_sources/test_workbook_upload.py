@@ -161,6 +161,7 @@ async def test_import_creates_one_source_with_every_sheet(me: AsyncClient) -> No
     assert source["record_counts"] == {
         "vendor": 3,
         "bill": 3,
+        "bill_payment": 2,
         "purchase_order": 1,
         "account": 5,
         "customer": 3,
@@ -171,7 +172,8 @@ async def test_import_creates_one_source_with_every_sheet(me: AsyncClient) -> No
         "subledger_total": 2,
         "period_result": 9,
     }
-    assert (body["imported"], body["skipped"]) == (37, 0)
+    # every sample row, bill payments included
+    assert (body["imported"], body["skipped"]) == (39, 0)
     assert [s["id"] for s in (await me.get(SOURCES)).json()] == [source["id"]]
 
     # Excel numbers and dates are read like the CSV text

@@ -17,6 +17,8 @@ from src.app.data_sources.records import (
     Account,
     AccountBalance,
     Bill,
+    BillApplied,
+    BillPayment,
     Customer,
     Expense,
     Invoice,
@@ -308,13 +310,59 @@ def _ref_name(row: dict[str, Any], key: str) -> str | None:
     return str(ref["name"]) if isinstance(ref, dict) and ref.get("name") else None
 
 
-def _vendor(row: dict[str, Any]) -> Vendor:
+Terms = dict[str, tuple[str, int | None]]  # QuickBooks Term id -> (name, due days)
+
+
+def _terms(rows: list[dict[str, Any]]) -> Terms:
+    """Payment terms by id: "Net 30" -> 30 due days (date-driven terms have no day count)."""
+    return {
+        str(r["Id"]): (str(r.get("Name") or f"Terms {r['Id']}"), r.get("DueDays"))
+        for r in rows
+        if r.get("Id")
+    }
+
+
+def _term_of(row: dict[str, Any], key: str, terms: Terms) -> tuple[str | None, int | None]:
+    ref = row.get(key)
+    if not isinstance(ref, dict) or not ref.get("value"):
+        return None, None
+    name, days = terms.get(str(ref["value"]), (ref.get("name"), None))
+    return name, days
+
+
+def _ref_id(row: dict[str, Any], key: str) -> str | None:
+    ref = row.get(key)
+    return str(ref["value"]) if isinstance(ref, dict) and ref.get("value") else None
+
+
+def _vendor(row: dict[str, Any], terms: Terms | None = None) -> Vendor:
+    term, days = _term_of(row, "TermRef", terms or {})
     return Vendor(
         external_id=str(row["Id"]),
         name=row.get("DisplayName") or row.get("CompanyName") or f"Vendor {row['Id']}",
         email=(row.get("PrimaryEmailAddr") or {}).get("Address"),
         tax_id=row.get("TaxIdentifier"),
         active=bool(row.get("Active", True)),
+        terms=term,
+        terms_days=days,
+    )
+
+
+def _bill_payment(row: dict[str, Any]) -> BillPayment:
+    applied = [
+        BillApplied(bill_id=str(t["TxnId"]), amount=line.get("Amount", 0))
+        for line in row.get("Line", [])
+        for t in line.get("LinkedTxn", [])
+        if t.get("TxnType") == "Bill" and t.get("TxnId")
+    ]
+    return BillPayment(
+        external_id=str(row["Id"]),
+        doc_number=row.get("DocNumber"),
+        vendor_name=_ref_name(row, "VendorRef") or "Unknown vendor",
+        vendor_id=_ref_id(row, "VendorRef"),
+        total=row.get("TotalAmt", 0),
+        pay_date=row.get("TxnDate"),
+        applied=applied,
     )
 
 
@@ -329,7 +377,7 @@ def _purchase_order(row: dict[str, Any]) -> PurchaseOrder:
     )
 
 
-def _bill(row: dict[str, Any], po_numbers: dict[str, str]) -> Bill:
+def _bill(row: dict[str, Any], po_numbers: dict[str, str], terms: Terms | None = None) -> Bill:
     linked_po = next(
         (t["TxnId"] for t in row.get("LinkedTxn", []) if t.get("TxnType") == "PurchaseOrder"),
         None,
@@ -353,6 +401,9 @@ def _bill(row: dict[str, Any], po_numbers: dict[str, str]) -> Bill:
         po_number=po_numbers.get(str(linked_po)) if linked_po else None,
         account=account,
         balance=row.get("Balance"),
+        vendor_id=_ref_id(row, "VendorRef"),
+        terms=_term_of(row, "SalesTermRef", terms or {})[0],
+        terms_days=_term_of(row, "SalesTermRef", terms or {})[1],
     )
 
 
@@ -742,6 +793,8 @@ async def fetch_all(qbo: Api, realm_id: str) -> Snapshot:
             "Vendor",
             "PurchaseOrder",
             "Bill",
+            "BillPayment",
+            "Term",
             "Account",
             "Customer",
             "Invoice",
@@ -760,10 +813,12 @@ async def fetch_all(qbo: Api, realm_id: str) -> Snapshot:
             if payment.get("TxnDate") and payment["TxnDate"] > paid_on.get(invoice_id, ""):
                 paid_on[invoice_id] = payment["TxnDate"]
     with_receipt = _receipts(raw["Attachable"])
+    terms = _terms(raw["Term"])
     mappers: dict[RecordType, tuple[str, Any]] = {
-        RecordType.VENDOR: ("Vendor", _vendor),
+        RecordType.VENDOR: ("Vendor", lambda row: _vendor(row, terms)),
         RecordType.PURCHASE_ORDER: ("PurchaseOrder", _purchase_order),
-        RecordType.BILL: ("Bill", lambda row: _bill(row, po_numbers)),
+        RecordType.BILL: ("Bill", lambda row: _bill(row, po_numbers, terms)),
+        RecordType.BILL_PAYMENT: ("BillPayment", _bill_payment),
         RecordType.ACCOUNT: ("Account", _account),
         RecordType.CUSTOMER: ("Customer", _customer),
         RecordType.INVOICE: ("Invoice", lambda row: _invoice(row, paid_on)),

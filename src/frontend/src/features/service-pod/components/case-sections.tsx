@@ -123,6 +123,10 @@ export function ReviewTasks({ c }: { c: CaseDetail }) {
 export function Commitments({ c }: { c: CaseDetail }) {
   const { run, pending } = useRunAction(c)
   const invoices = useSnapshotRows(c.snapshot.coverage.includes("invoices") ? c.snapshot.id : null, "invoices")
+  const customers = useSnapshotRows(c.snapshot.coverage.includes("customers") ? c.snapshot.id : null, "customers")
+  const customerName = new Map((customers.data?.rows ?? []).map((r) => [String(r.id), String(r.name)]))
+  // Commitments are for the case's customer (AR); the source names any other invoice's customer
+  const caseCustomer = (c.state as { customer?: { name?: string } }).customer?.name ?? null
   const [invoiceId, setInvoiceId] = useState("")
   const [amount, setAmount] = useState("")
   const [date, setDate] = useState("")
@@ -135,6 +139,7 @@ export function Commitments({ c }: { c: CaseDetail }) {
         {c.commitments.map((x) => (
           <li key={x.id} className="flex flex-wrap items-center gap-3 py-2.5 text-sm">
             <span className="font-semibold">{x.invoice_number}</span>
+            {caseCustomer && <span className="text-xs text-muted-foreground">{caseCustomer}</span>}
             <span>{x.amount}</span>
             <span className={x.expected_date ? "" : "text-amber-800"}>{x.expected_date ?? "no date yet"}</span>
             {x.probability !== "1.0000" && <span className="text-xs">p={x.probability}</span>}
@@ -169,7 +174,8 @@ export function Commitments({ c }: { c: CaseDetail }) {
             <option value="">Invoice…</option>
             {invoices.data?.rows.map((r) => (
               <option key={String(r.id)} value={String(r.id)}>
-                {String(r.number)} (open {String(r.balance)})
+                {String(r.number)}
+                {customerName.get(String(r.customer_id)) ? ` · ${customerName.get(String(r.customer_id))}` : ""} (open {String(r.balance)})
               </option>
             ))}
           </select>

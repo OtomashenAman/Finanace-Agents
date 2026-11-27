@@ -26,7 +26,7 @@ from src.app.service_pod.core.cases.models import (
     PodReviewTask,
     ReviewTaskStatus,
 )
-from src.app.service_pod.core.cases.service import case_blockers
+from src.app.service_pod.core.cases.service import case_blockers, customer_name
 from src.app.service_pod.core.dashboard.schemas import (
     OPEN_PHASES,
     AgingBucket,
@@ -136,6 +136,7 @@ async def _promises(session: AsyncSession) -> tuple[list[MoneyTotal], list[Promi
                     case_reference=case.reference,
                     case_title=case.title,
                     invoice_number=x.invoice_number,
+                    customer=customer_name(case),
                     amount=x.amount,
                     currency=currency,
                     expected_date=x.expected_date,

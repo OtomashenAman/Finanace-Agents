@@ -19,6 +19,7 @@ const RANGES = [7, 30, 90] as const
 const STATUS: Record<LlmStatus, { label: string; tone: string }> = {
   ok: { label: "Succeeded", tone: "bg-emerald-50 text-emerald-800" },
   failed: { label: "Failed", tone: "bg-red-50 text-red-800" },
+  rejected: { label: "Answer rejected", tone: "bg-amber-50 text-amber-800" },
   not_configured: { label: "Not configured", tone: "bg-muted text-muted-foreground" },
 }
 
@@ -76,7 +77,7 @@ function CallsTable({ calls, showError }: { calls: LlmCall[]; showError?: boolea
         <thead>
           <tr className="border-b text-left text-xs tracking-wide text-muted-foreground uppercase">
             <th className="py-2 pr-4 font-semibold">Time</th>
-            <th className="py-2 pr-4 font-semibold">Run</th>
+            <th className="py-2 pr-4 font-semibold">Agent</th>
             <th className="py-2 pr-4 font-semibold">Model</th>
             <th className="py-2 pr-4 text-right font-semibold">Tokens</th>
             <th className="py-2 pr-4 text-right font-semibold">Latency</th>
@@ -88,10 +89,16 @@ function CallsTable({ calls, showError }: { calls: LlmCall[]; showError?: boolea
             <tr key={c.id}>
               <td className="py-2.5 pr-4 whitespace-nowrap text-muted-foreground">{formatDateTime(c.created_at)}</td>
               <td className="py-2.5 pr-4 whitespace-nowrap">
-                <Link to={`/catalog/${c.run.agent_key}/runs/${c.run.id}`} className="font-medium text-primary hover:underline">
-                  {c.run.reference}
-                </Link>{" "}
-                <span className="text-muted-foreground">{c.run.agent_name}</span>
+                {c.run ? (
+                  <>
+                    <Link to={`/catalog/${c.run.agent_key}/runs/${c.run.id}`} className="font-medium text-primary hover:underline">
+                      {c.run.reference}
+                    </Link>{" "}
+                    <span className="text-muted-foreground">{c.run.agent_name}</span>
+                  </>
+                ) : (
+                  <span>{c.source}</span>
+                )}
               </td>
               <td className="py-2.5 pr-4 text-xs break-all">
                 {c.model}

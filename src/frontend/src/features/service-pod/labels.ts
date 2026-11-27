@@ -35,6 +35,18 @@ export interface AgentMeta {
 }
 
 export const AI_AGENTS: Record<WorkflowKey, AgentMeta> = {
+  ap_followups: {
+    key: "ap_followups",
+    name: "AP Payment Follow-ups",
+    role: "Candidate payment questions",
+    avatar: "📨",
+    shortName: "AP Follow-ups",
+    toneColor: "text-amber-600 dark:text-amber-400 bg-amber-50/80 dark:bg-amber-950/40 border-amber-200/70",
+    badgeTone: "warn",
+    description:
+      "Answers candidate and supplier payment questions from the QuickBooks bill and the signed payment terms, drafts the reply for approval, and shows open AP by due date.",
+    focus: "Accounts payable",
+  },
   ar_collections: {
     key: "ar_collections",
     name: "AR Collections",
@@ -93,6 +105,7 @@ export const AI_AGENTS: Record<WorkflowKey, AgentMeta> = {
 }
 
 export const WORKFLOW_SHORT: Record<WorkflowKey, string> = {
+  ap_followups: "AP Follow-ups",
   ar_collections: "AR Collections",
   bank_recon: "Bank-to-Invoice",
   fpa_trend: "FP&A Trends",
@@ -102,6 +115,7 @@ export const WORKFLOW_SHORT: Record<WorkflowKey, string> = {
 
 /** URL segment of each workflow's workspace: /pod/ar, /pod/bank... */
 export const WORKFLOW_SLUG: Record<WorkflowKey, string> = {
+  ap_followups: "ap",
   ar_collections: "ar",
   bank_recon: "bank",
   fpa_trend: "fpa",
@@ -187,6 +201,9 @@ export const COLLECTION_LABEL: Record<Collection, string> = {
   cash_position: "Cash position",
   balance_sheets: "Balance sheets",
   close_status: "Close status",
+  vendors: "Vendors",
+  bills: "Bills",
+  bill_payments: "Bill payments",
 }
 
 export function formatDateTime(value: string | null): string {
@@ -195,4 +212,9 @@ export function formatDateTime(value: string | null): string {
 
 export function shortHash(hash: string): string {
   return `${hash.slice(0, 10)}…`
+}
+
+/** The customer trail: one customer's journey through every agent */
+export function customerTrailPath(entityId: string, customerId: string): string {
+  return `/pod/customers/${entityId}/${encodeURIComponent(customerId)}`
 }

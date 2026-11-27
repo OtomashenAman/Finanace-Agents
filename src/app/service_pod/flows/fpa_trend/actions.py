@@ -1,5 +1,6 @@
 """FP&A case actions beyond the engine's: commentary written by a person, the account
-mapping review, and manual corrections (proposed, withdrawn, queued for posting)."""
+mapping review, data issues resolved or dismissed by a person, and manual corrections
+(proposed, withdrawn, queued for posting)."""
 
 from decimal import Decimal
 
@@ -16,10 +17,13 @@ from src.app.service_pod.core.snapshots.models import PodSnapshot
 from src.app.service_pod.core.tasks import service as tasks
 from src.app.service_pod.core.tasks.models import TaskKind
 from src.app.service_pod.core.tasks.schemas import TaskCreate
+from src.app.service_pod.flows.fpa_trend import engine
 from src.app.service_pod.flows.fpa_trend.schemas import (
     ConfirmMappingPayload,
     CorrectionRef,
+    IssueRef,
     ProposeCorrectionPayload,
+    ReviewIssuePayload,
     SetCommentaryPayload,
 )
 from src.app.service_pod.flows.fpa_trend.service import (
@@ -71,6 +75,46 @@ async def _confirm_mapping(c: Ctx, p: BaseModel) -> tuple[str, bool]:
         },
     )
     return "Reviewed the account mapping", True
+
+
+def _issue(c: Ctx, key: str) -> dict[str, object]:
+    issues = c.case.state.get("issues", [])
+    found = next((i for i in issues if engine.issue_key(i) == key and i.get("blocking")), None)
+    if found is None:
+        raise InvalidActionPayloadError("Unknown data issue (the case may have been refreshed).")
+    return found  # type: ignore[no-any-return]
+
+
+def _short(detail: object) -> str:
+    text = str(detail)
+    return text if len(text) <= 90 else text[:87] + "..."
+
+
+async def _review_issue(c: Ctx, p: BaseModel) -> tuple[str, bool]:
+    """Human in the loop: the issue stops blocking the sign-off, with who, when and why."""
+    assert isinstance(p, ReviewIssuePayload)  # noqa: S101
+    issue = _issue(c, p.issue_key)
+    reviews = dict(c.case.state.get("issue_reviews") or {})
+    reviews[p.issue_key] = {
+        "decision": p.decision,
+        "reason": p.reason.strip(),
+        "by": c.user.full_name,
+        "at": utcnow(),
+        "detail": issue["detail"],  # the review holds only while the issue reads the same
+    }
+    _set_state(c.case, issue_reviews=reviews)
+    verb = "Resolved" if p.decision == "resolved" else "Dismissed"
+    return f"{verb} data issue: {_short(issue['detail'])} ({p.reason.strip()})", True
+
+
+async def _reopen_issue(c: Ctx, p: BaseModel) -> tuple[str, bool]:
+    assert isinstance(p, IssueRef)  # noqa: S101
+    issue = _issue(c, p.issue_key)
+    reviews = dict(c.case.state.get("issue_reviews") or {})
+    if reviews.pop(p.issue_key, None) is None:
+        raise CaseActionError("This issue is already open.")
+    _set_state(c.case, issue_reviews=reviews)
+    return f"Reopened data issue: {_short(issue['detail'])}", True
 
 
 async def _propose_correction(c: Ctx, p: BaseModel) -> tuple[str, bool]:
@@ -173,6 +217,8 @@ ACTIONS = {
     "confirm_mapping": ActionSpec(
         ConfirmMappingPayload, _draft("review the mapping"), _confirm_mapping
     ),
+    "review_issue": ActionSpec(ReviewIssuePayload, _draft("settle a data issue"), _review_issue),
+    "reopen_issue": ActionSpec(IssueRef, _draft("reopen a data issue"), _reopen_issue),
     "propose_correction": ActionSpec(
         ProposeCorrectionPayload, _draft("propose a correction"), _propose_correction
     ),

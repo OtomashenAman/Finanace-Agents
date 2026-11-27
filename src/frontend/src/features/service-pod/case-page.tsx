@@ -46,7 +46,7 @@ import { Artifacts, Messages } from "./components/case-messages"
 import { Commitments, Decisions, OwnedActions, ReviewTasks } from "./components/case-sections"
 import { CaseSteps } from "./components/case-steps"
 import { RefreshSource } from "./components/refresh-source"
-import { RelatedCases } from "./components/related-cases"
+import { RelatedCases, TrailLink } from "./components/related-cases"
 import { FLOW_UI } from "./flows"
 import { useCase } from "./hooks"
 import type { NextAction } from "./flows/types"
@@ -74,6 +74,7 @@ function Header({ c, next }: { c: CaseDetail; next?: NextAction }) {
           <h1 className="text-base font-bold tracking-tight text-brand-navy dark:text-foreground">{c.title}</h1>
           <Pill label={label} tone={tone} />
           {c.is_demo && <DemoBadge />}
+          <TrailLink c={c} />
         </div>
       </div>
       <div className="text-xs text-muted-foreground sm:text-right shrink-0 border-t sm:border-t-0 pt-1.5 sm:pt-0 border-border/40">

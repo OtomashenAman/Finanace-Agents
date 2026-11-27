@@ -235,7 +235,7 @@ export function CaseSteps({
         </section>
 
         {/* Step navigation buttons (Prev / Next) */}
-        <div className="flex items-center justify-between border-t border-border/60 pt-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-3">
           {activeStepIdx > 0 ? (
             <Button size="sm" variant="outline" onClick={() => go(steps[activeStepIdx - 1]!.key)}>
               ← Previous: {steps[activeStepIdx - 1]!.label}

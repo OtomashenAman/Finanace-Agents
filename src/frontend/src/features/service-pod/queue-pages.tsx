@@ -193,7 +193,12 @@ export function MyQueuePage() {
                           {WORKFLOW_SHORT[item.workflow]}
                         </span>
                       </div>
-                      <p className="font-medium text-foreground">{item.case_title}</p>
+                      <p className="font-medium text-foreground">
+                        {item.case_title}
+                        {item.customer && !item.case_title.includes(item.customer) && (
+                          <span className="ml-1.5 text-xs font-normal text-muted-foreground">· {item.customer}</span>
+                        )}
+                      </p>
                       <p className="text-xs text-muted-foreground">
                         {item.task.subject && <strong className="text-foreground">{item.task.subject}: </strong>}
                         {item.task.detail}

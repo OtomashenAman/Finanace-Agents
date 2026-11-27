@@ -143,6 +143,7 @@ class ReviewQueueItem(BaseModel):
     case_reference: str
     workflow: WorkflowKey
     case_title: str
+    customer: str | None = None  # whose invoice it is (customer cases)
 
 
 # --- action payloads -------------------------------------------------------------------

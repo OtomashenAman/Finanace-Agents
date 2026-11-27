@@ -326,6 +326,8 @@ class FakeIntuit:
                 ],
                 "Budget": self.budgets,
                 **RECEIVABLES_AND_EXPENSES,
+                "BillPayment": [],
+                "Term": [{"Id": "3", "Name": "Net 30", "DueDays": 30}],
             }[entity]
             rows = [*rows, *self.extra.get(entity, [])]
             return httpx.Response(200, json={"QueryResponse": {entity: rows}})
@@ -474,6 +476,7 @@ async def test_user_connects_own_quickbooks_and_it_syncs(
         "vendor": 2,
         "purchase_order": 1,
         "bill": 1,
+        "bill_payment": 0,
         "account": 6,
         "customer": 2,
         "invoice": 3,
@@ -663,6 +666,9 @@ async def test_upload_preview_suggests_a_mapping(me: AsyncClient) -> None:
         "po_number": "PO Number",
         "account": None,
         "balance": None,
+        "vendor_id": None,
+        "terms": None,
+        "terms_days": None,
     }
     assert (body["row_count"], body["valid_count"], body["error_count"]) == (3, 2, 1)
     assert body["errors"][0].startswith("Row 4: total: 'abc' is not an amount")

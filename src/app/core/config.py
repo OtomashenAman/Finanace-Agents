@@ -105,6 +105,8 @@ class Settings(BaseSettings):
     )
     # Seconds between reads of the Microsoft mailbox for customer replies (needs Mail.Read);
     # unset: replies are imported by hand
+    # A new email from a candidate / supplier in the books opens an AP Payment Follow-ups case
+    ap_mailbox_intake: bool = True
     mailbox_poll_seconds: int | None = Field(
         default=None,
         ge=30,

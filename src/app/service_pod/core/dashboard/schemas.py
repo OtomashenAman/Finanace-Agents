@@ -23,6 +23,7 @@ class PromiseItem(BaseModel):
     case_reference: str
     case_title: str
     invoice_number: str
+    customer: str | None = None
     amount: Decimal
     currency: str
     expected_date: date

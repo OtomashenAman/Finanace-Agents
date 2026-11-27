@@ -44,7 +44,7 @@ export function fpaNextAction(c: CaseDetail): NextAction {
   const issues = blockingIssues(s).length
   if (issues)
     return {
-      text: `Settle ${issues} data issue${issues > 1 ? "s" : ""}: correct the source and refresh the case (nothing is filled in)`,
+      text: `Settle ${issues} data issue${issues > 1 ? "s" : ""}: correct the source and refresh, or resolve or dismiss each with a reason`,
       step: "data",
       kind: "do",
       phase: "review",

@@ -128,7 +128,8 @@ export function ArInvoices({ c }: { c: CaseDetail }) {
       else next.add(id)
       return next
     })
-  const columns = withTerms ? 6 : 5
+  const columns = withTerms ? 7 : 6
+  const customer = s.customer?.name ?? "-"
 
   return (
     <Card
@@ -136,10 +137,11 @@ export function ArInvoices({ c }: { c: CaseDetail }) {
       hint={s.customer?.email ? `Verified contact: ${s.customer.email}` : "No verified contact in the source: mail can't be sent"}
     >
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[520px] text-sm">
+        <table className="w-full min-w-[620px] text-sm">
           <thead>
             <tr className="border-b text-left text-xs text-muted-foreground uppercase">
               <th className="py-1.5 pr-3 font-semibold">Invoice</th>
+              <th className="py-1.5 pr-3 font-semibold">Customer</th>
               <th className="py-1.5 pr-3 font-semibold">Due</th>
               {withTerms && <th className="py-1.5 pr-3 font-semibold">Terms</th>}
               <th className="py-1.5 pr-3 text-right font-semibold">Open</th>
@@ -170,6 +172,7 @@ export function ArInvoices({ c }: { c: CaseDetail }) {
                     </button>
                     {summary && <span className="block max-w-[260px] truncate pl-4.5 text-xs text-muted-foreground" title={summary}>{summary}</span>}
                   </td>
+                  <td className="py-1.5 pr-3 text-xs">{customer}</td>
                   <td className="py-1.5 pr-3">
                     {inv.due_date}
                     {inv.days_overdue !== undefined && <span className="ml-1 text-xs text-muted-foreground">({inv.days_overdue} d)</span>}
@@ -195,7 +198,7 @@ export function ArInvoices({ c }: { c: CaseDetail }) {
           </tbody>
           <tfoot>
             <tr className="border-t font-semibold">
-              <td className="py-1.5 pr-3" colSpan={withTerms ? 3 : 2}>
+              <td className="py-1.5 pr-3" colSpan={withTerms ? 4 : 3}>
                 Total
               </td>
               <td className="py-1.5 pr-3 text-right tabular-nums">{money(s.total_open, cur)}</td>

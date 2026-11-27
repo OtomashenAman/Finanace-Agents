@@ -39,12 +39,15 @@ from src.app.service_pod.flows.reporting.service import (
 )
 from src.app.service_pod.flows.reporting.spec import SPEC
 
-# The commentary, the mapping review and corrections work exactly as in FP&A
+# The commentary, the mapping review, settling data issues and corrections work exactly as
+# in FP&A
 ACTIONS = {
     k: FPA_ACTIONS[k]
     for k in (
         "set_commentary",
         "confirm_mapping",
+        "review_issue",
+        "reopen_issue",
         "propose_correction",
         "withdraw_correction",
         "queue_correction",

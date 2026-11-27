@@ -65,7 +65,7 @@ export function BankReceipt({ c }: { c: CaseDetail }) {
         Customer: <strong>{s.customer?.name}</strong>
         {r?.proof_reference && <span className="ml-2 text-xs text-muted-foreground">Bank proof: {r.proof_reference}</span>}
       </p>
-      <InvoiceTable rows={s.open_invoices ?? []} currency={s.currency} />
+      <InvoiceTable rows={s.open_invoices ?? []} currency={s.currency} party={s.customer?.name} />
     </Card>
   )
 }
@@ -101,7 +101,10 @@ export function BankAllocation({ c }: { c: CaseDetail }) {
           <ul>
             {s.allocation.lines.map((l) => (
               <li key={l.invoice_id} className="flex justify-between text-sm tabular-nums">
-                <span>{l.invoice_number}</span>
+                <span>
+                  {l.invoice_number}
+                  {s.customer?.name && <span className="ml-1.5 text-xs text-muted-foreground">· {s.customer.name}</span>}
+                </span>
                 <span>{money(l.amount, s.currency)}</span>
               </li>
             ))}

@@ -1,15 +1,17 @@
 import uuid
 from datetime import date, datetime
+from typing import Literal
 
 from pydantic import BaseModel
 
-from src.app.agent_catalog.runs.models import NarrativeStatus
+# rejected: the model answered but the answer failed the app's checks (counted as failed)
+CallStatus = Literal["ok", "failed", "rejected", "not_configured"]
 
 
 class LlmTotals(BaseModel):
     calls: int
     ok: int
-    failed: int
+    failed: int  # failed or rejected
     not_configured: int
     failure_rate: float  # failed / calls, 0..1
     with_guard_warnings: int  # outputs the guard corrected or flagged
@@ -49,11 +51,12 @@ class LlmCallRun(BaseModel):
 class LlmCall(BaseModel):
     id: uuid.UUID
     created_at: datetime
-    status: NarrativeStatus
+    status: CallStatus
     provider: str
     model: str
     prompt_version: str
-    run: LlmCallRun
+    source: str  # which agent or feature made the call
+    run: LlmCallRun | None  # Agent Catalog calls: the run they explain
     input_tokens: int | None
     output_tokens: int | None
     latency_ms: int | None

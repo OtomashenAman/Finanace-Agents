@@ -21,16 +21,17 @@ export const POD_WORKFLOWS: { value: PodWorkflow; label: string }[] = [
   { value: "fpa_trend", label: "FP&A Trend" },
   { value: "treasury", label: "Treasury Forecast" },
   { value: "reporting", label: "Financial Reporting" },
+  { value: "ap_followups", label: "AP Payment Follow-ups" },
 ]
 
 /** What each role starts with (mirrors ROLE_WORKFLOWS in src/app/auth/models.py) */
 export const ROLE_WORKFLOWS: Record<UserRole, PodWorkflow[]> = {
   finance_admin: POD_WORKFLOWS.map((w) => w.value),
   ar_specialist: ["ar_collections"],
-  accountant: ["bank_recon"],
+  accountant: ["bank_recon", "ap_followups"],
   treasury_analyst: ["treasury"],
   fpa_analyst: ["fpa_trend"],
-  controller: ["ar_collections", "bank_recon", "reporting"],
+  controller: ["ar_collections", "bank_recon", "reporting", "ap_followups"],
   user: [],
 }
 

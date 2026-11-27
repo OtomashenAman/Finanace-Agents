@@ -69,6 +69,7 @@ def clean() -> None:
 _SAMPLE_SHEETS = {
     "vendors": "Vendors",
     "bills": "Bills",
+    "bill_payments": "Bill payments",
     "purchase_orders": "Purchase orders",
     "chart_of_accounts": "Chart of accounts",
     "customers": "Customers",

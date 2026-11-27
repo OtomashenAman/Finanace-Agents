@@ -31,15 +31,22 @@ class UserRole(StrEnum):
 
 # Service POD workflow keys (service_pod.core.workflows.WorkflowKey values; kept as strings
 # here so auth doesn't import the Service POD)
-POD_WORKFLOWS = ("ar_collections", "bank_recon", "fpa_trend", "treasury", "reporting")
+POD_WORKFLOWS = (
+    "ar_collections",
+    "bank_recon",
+    "fpa_trend",
+    "treasury",
+    "reporting",
+    "ap_followups",
+)
 
 ROLE_WORKFLOWS: dict[UserRole, tuple[str, ...]] = {
     UserRole.FINANCE_ADMIN: POD_WORKFLOWS,
     UserRole.AR_SPECIALIST: ("ar_collections",),
-    UserRole.ACCOUNTANT: ("bank_recon",),
+    UserRole.ACCOUNTANT: ("bank_recon", "ap_followups"),
     UserRole.TREASURY_ANALYST: ("treasury",),
     UserRole.FPA_ANALYST: ("fpa_trend",),
-    UserRole.CONTROLLER: ("reporting", "bank_recon", "ar_collections"),
+    UserRole.CONTROLLER: ("reporting", "bank_recon", "ar_collections", "ap_followups"),
     UserRole.USER: (),
 }
 

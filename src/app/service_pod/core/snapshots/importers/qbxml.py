@@ -1,6 +1,8 @@
 """QuickBooks Desktop / Enterprise qbXML query responses -> a SnapshotDocument.
 
-Reads Company, Customer, Invoice, ReceivePayment and Account query responses from one file.
+Reads Company, Customer, Invoice, ReceivePayment and Account query responses from one file,
+and for accounts payable Vendor, Bill, BillPaymentCheck / BillPaymentCreditCard and
+StandardTerms (or Terms: their Net N day counts).
 Every response must have completed (status OK, no iterator rows left); a collection whose
 response is absent stays absent. P&L, GL, balance sheets and close status aren't in these
 responses and are never synthesized from them.
@@ -17,11 +19,15 @@ from src.app.service_pod.core.snapshots.contract import (
     AccountClass,
     Allocation,
     Basis,
+    Bill,
+    BillApplication,
+    BillPayment,
     Customer,
     Invoice,
     Payment,
     Provenance,
     SnapshotDocument,
+    Vendor,
 )
 from src.app.service_pod.core.snapshots.exceptions import SnapshotInvalidError
 
@@ -180,6 +186,7 @@ def parse_qbxml(
             for a in rs["Account"].findall("AccountRet")
             if _text(a, "AccountType") in _CLASSES
         ]
+    vendors, bills, bill_payments = _payables(rs)
     try:
         return SnapshotDocument(
             provenance=provenance,
@@ -194,9 +201,106 @@ def parse_qbxml(
             invoices=invoices,
             payments=payments,
             accounts=accounts,
+            vendors=vendors,
+            bills=bills,
+            bill_payments=bill_payments,
         )
     except ValidationError as exc:
         first = exc.errors()[0]
         raise SnapshotInvalidError(
             f"{'.'.join(str(p) for p in first['loc'])}: {first['msg']}"
         ) from exc
+
+
+def _terms(rs: dict[str, ET.Element]) -> dict[str, tuple[str, int | None]]:
+    """Terms by ListID: "Net 30" -> (name, 30). Date-driven terms have no day count."""
+    out: dict[str, tuple[str, int | None]] = {}
+    for name in ("StandardTerms", "Terms", "DateDrivenTerms"):
+        if name not in rs:
+            continue
+        for term in [
+            *rs[name].findall("StandardTermsRet"),
+            *rs[name].findall("DateDrivenTermsRet"),
+        ]:
+            list_id = _text(term, "ListID")
+            if list_id is None:
+                continue
+            days = _text(term, "StdDueDays")
+            out[list_id] = (_text(term, "Name") or list_id, int(days) if days else None)
+    return out
+
+
+def _term_of(
+    node: ET.Element, terms: dict[str, tuple[str, int | None]]
+) -> tuple[str | None, int | None]:
+    list_id = _text(node, "TermsRef/ListID")
+    name = _text(node, "TermsRef/FullName")
+    if list_id and list_id in terms:
+        return terms[list_id]
+    return name, None
+
+
+def _payables(
+    rs: dict[str, ET.Element],
+) -> tuple[list[Vendor] | None, list[Bill] | None, list[BillPayment] | None]:
+    """Accounts payable: suppliers / candidates, their bills and what was paid."""
+    terms = _terms(rs)
+    vendors = None
+    if "Vendor" in rs:
+        vendors = []
+        for v in rs["Vendor"].findall("VendorRet"):
+            term, days = _term_of(v, terms)
+            vendors.append(
+                Vendor(
+                    id=_need(v, "ListID", "Vendor"),
+                    name=_need(v, "Name", "Vendor"),
+                    email=_text(v, "Email"),
+                    terms=term,
+                    terms_days=days,
+                )
+            )
+    bills = None
+    if "Bill" in rs:
+        bills = []
+        for b in rs["Bill"].findall("BillRet"):
+            what = f"Bill {_text(b, 'RefNumber') or _text(b, 'TxnID')}"
+            amount = _money(b, "AmountDue", what)
+            paid = _text(b, "IsPaid") == "true"
+            term, days = _term_of(b, terms)
+            bills.append(
+                Bill(
+                    id=_need(b, "TxnID", what),
+                    number=_text(b, "RefNumber") or _need(b, "TxnID", what),
+                    vendor_id=_need(b, "VendorRef/ListID", what),
+                    txn_date=_date(b, "TxnDate", what),
+                    due_date=_date(b, "DueDate", what) if _text(b, "DueDate") else None,
+                    amount=amount,
+                    balance=_money(b, "OpenAmount", what, default="0" if paid else str(amount)),
+                    terms=term,
+                    terms_days=days,
+                    memo=_text(b, "Memo"),
+                )
+            )
+    bill_payments = None
+    for kind in ("BillPaymentCheck", "BillPaymentCreditCard"):
+        if kind not in rs:
+            continue
+        bill_payments = bill_payments or []
+        for p in rs[kind].findall(f"{kind}Ret"):
+            what = f"Bill payment {_text(p, 'RefNumber') or _text(p, 'TxnID')}"
+            bill_payments.append(
+                BillPayment(
+                    id=_need(p, "TxnID", what),
+                    vendor_id=_need(p, "PayeeEntityRef/ListID", what),
+                    date=_date(p, "TxnDate", what),
+                    amount=_money(p, "Amount", what),
+                    reference=_text(p, "RefNumber"),
+                    applied=[
+                        BillApplication(
+                            bill_id=_need(a, "TxnID", what), amount=_money(a, "Amount", what)
+                        )
+                        for a in p.findall("AppliedToTxnRet")
+                    ],
+                )
+            )
+    return vendors, bills, bill_payments

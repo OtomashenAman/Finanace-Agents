@@ -325,6 +325,66 @@ async def test_blocking_data_issue_holds_the_case(pod: AsyncClient, entity: Lega
     assert r.status_code == 409
 
 
+async def test_a_person_resolves_or_dismisses_data_issues(
+    pod: AsyncClient, entity: LegalEntity
+) -> None:
+    doc = _without(fpa_document(), "A5000", "2026-07")
+    r = await import_snapshot(pod, entity, doc)
+    case = await _open(pod, r.json()["snapshot"])
+    issues = [i for i in case["state"]["issues"] if i["blocking"]]
+    assert issues and all(i["key"] for i in issues)
+    key = issues[0]["key"]
+
+    # A reason is required, and the issue must exist
+    assert (
+        await act(pod, case, "review_issue", issue_key=key, decision="resolved", reason="ok")
+    ).status_code == 422
+    assert (
+        await act(pod, case, "review_issue", issue_key="nope", decision="resolved", reason="x" * 12)
+    ).status_code == 422
+
+    for i in issues:
+        case = (
+            await act(
+                pod,
+                case,
+                "review_issue",
+                issue_key=i["key"],
+                decision="dismissed",
+                reason="No cost of services that month: confirmed with the controller.",
+            )
+        ).json()
+    review = case["state"]["issue_reviews"][key]
+    assert review["decision"] == "dismissed" and review["by"]
+    assert case["stage"] == "analysis"  # no longer blocked on data
+    assert not any("CostOfGoodsSold" in b for b in case["blockers"])
+
+    # Reopened: it blocks again
+    case = (await act(pod, case, "reopen_issue", issue_key=key)).json()
+    assert case["stage"] == "data"
+    assert (await act(pod, case, "reopen_issue", issue_key=key)).status_code == 409
+    case = (
+        await act(
+            pod,
+            case,
+            "review_issue",
+            issue_key=key,
+            decision="resolved",
+            reason="Explained by the controller: zero cost row added next export.",
+        )
+    ).json()
+    assert case["stage"] == "analysis"
+
+    # A newer source with the same issue keeps the decision
+    again = await import_snapshot(
+        pod, entity, doc | {"source_reference": "second export", "as_of": "2026-10-07"}
+    )
+    snap = again.json()["snapshot"]
+    case = (await act(pod, case, "refresh_source", snapshot_id=snap["id"])).json()
+    assert key in case["state"]["issue_reviews"]
+    assert case["stage"] == "analysis"
+
+
 async def test_skipped_month_refuses_the_case(
     pod: AsyncClient, fpa_snapshot: dict[str, Any]
 ) -> None:
@@ -533,3 +593,25 @@ def test_facts_skip_what_did_not_move() -> None:
     ids = {f.id for f in facts(plain(compute(_doc(), FULL)))}
     assert {"revenue.2026-04", "revenue.2026-09", "trend.revenue", "trend.margin"} <= ids
     assert "revenue_driver.4" not in ids  # Harbor didn't move: not a driver to explain
+
+
+async def test_each_months_figures_break_down_to_their_accounts(
+    pod: AsyncClient, fpa_snapshot: dict[str, Any]
+) -> None:
+    case = await _open(pod, fpa_snapshot)
+    metrics = {m["period"]: m for m in case["state"]["metrics"]}
+    for period, m in metrics.items():
+        r = await pod.get(f"/api/v1/pod/fpa/cases/{case['id']}/breakdown?period={period}")
+        assert r.status_code == 200, r.text
+        data = r.json()
+        totals = data["totals"]
+        for key in ("revenue", "cost_of_services", "operating_expense"):
+            assert Decimal(totals[key] or "0") == Decimal(m[key]), (period, key)
+            listed = sum(
+                (Decimal(x["amount"]) for x in data["lines"] if x["counted_as"] == key),
+                Decimal(0),
+            )
+            assert listed == Decimal(m[key])
+    # A month outside the case: refused
+    r = await pod.get(f"/api/v1/pod/fpa/cases/{case['id']}/breakdown?period=2020-01")
+    assert r.status_code == 404

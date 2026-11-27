@@ -1,6 +1,6 @@
 import { apiRequest } from "@/lib/api"
 
-export type WorkflowKey = "ar_collections" | "bank_recon" | "fpa_trend" | "treasury" | "reporting"
+export type WorkflowKey = "ar_collections" | "bank_recon" | "fpa_trend" | "treasury" | "reporting" | "ap_followups"
 export type Collection =
   | "customers"
   | "invoices"
@@ -14,6 +14,9 @@ export type Collection =
   | "cash_position"
   | "balance_sheets"
   | "close_status"
+  | "vendors"
+  | "bills"
+  | "bill_payments"
 export type CaseStatus = "draft" | "approved" | "completed" | "cancelled"
 export type MessageStatus = "draft" | "sending" | "sent" | "send_failed" | "send_unknown" | "received"
 export type TaskStatus = "proposed" | "recorded_unverified" | "verified" | "cancelled"
@@ -353,12 +356,16 @@ export type CaseActionName =
   | "create_posting_task"
   | "set_commentary"
   | "confirm_mapping"
+  | "review_issue"
+  | "reopen_issue"
   | "propose_correction"
   | "withdraw_correction"
   | "queue_correction"
   | "review_receipt"
   | "add_shift"
   | "remove_shift"
+  | "rematch"
+  | "escalate"
 
 export interface CaseDetail extends CaseSummary {
   snapshot: Snapshot
@@ -390,6 +397,8 @@ export interface PromiseItem {
   case_reference: string
   case_title: string
   invoice_number: string
+  /** Whose invoice it is */
+  customer?: string | null
   amount: string
   currency: string
   expected_date: string
@@ -456,6 +465,23 @@ export interface FpaPeriodSource {
 export interface FpaPeriods {
   sources: FpaPeriodSource[]
   cases: { id: string; reference: string; title: string; status: CaseStatus; start: string; end: string }[]
+}
+
+/** How one month's figures are built: each P&L account's GL amount and where it counts */
+export interface FpaBreakdown {
+  period: string
+  business_unit: string | null
+  lines: {
+    account_id: string
+    account: string
+    number: string | null
+    classification: string
+    counted_as: "revenue" | "cost_of_services" | "operating_expense" | "other_income" | "other_expense"
+    amount: string
+    gl_lines: number
+  }[]
+  /** null: the source has no row of that type this month */
+  totals: Record<"revenue" | "cost_of_services" | "operating_expense" | "other_income" | "other_expense", string | null>
 }
 
 export interface FpaDrill {
@@ -536,6 +562,172 @@ export interface ReviewQueueItem {
   case_reference: string
   workflow: WorkflowKey
   case_title: string
+  /** Whose invoice it is (customer cases) */
+  customer?: string | null
+}
+
+// --- the customer trail: one customer through every agent ---------------------------------
+
+export type TrailAgent = "source" | WorkflowKey
+
+export interface TrailCase {
+  id: string
+  reference: string
+  workflow: WorkflowKey
+  title: string
+  status: CaseStatus
+  summary: string | null
+}
+
+export interface TrailInvoice {
+  id: string
+  number: string
+  txn_date: string | null
+  due_date: string | null
+  original_amount: string | null
+  /** null: not in the latest source */
+  balance: string | null
+  status: "paid" | "open" | "overdue" | "unknown"
+  days_overdue: number
+  promised: string
+  received: string
+  case_ids: string[]
+}
+
+export interface TrailStage {
+  key: string
+  label: string
+  agent: TrailAgent
+  status: "done" | "in_progress" | "not_started"
+  detail: string
+}
+
+export interface TrailEvent {
+  at: string
+  /** A date from the books (no time of day) */
+  date_only: boolean
+  agent: TrailAgent
+  kind: string
+  title: string
+  detail: string | null
+  amount: string | null
+  case_id: string | null
+  case_reference: string | null
+  invoice_numbers: string[]
+}
+
+export interface CustomerTrail {
+  entity_id: string
+  customer_id: string
+  name: string
+  email: string | null
+  currency: string | null
+  as_of: string | null
+  /** Plain-language sentences, one per agent */
+  summary: string[]
+  stages: TrailStage[]
+  invoices: TrailInvoice[]
+  cases: TrailCase[]
+  /** Oldest first */
+  events: TrailEvent[]
+}
+
+// --- AP Payment Follow-ups -----------------------------------------------------------------
+
+export type ApSituation =
+  | "not_due"
+  | "due_soon"
+  | "due_today"
+  | "overdue"
+  | "partial"
+  | "paid"
+  | "on_hold"
+  | "terms_unknown"
+  | "unknown_sender"
+  | "missing"
+  | "duplicate"
+  | "dispute"
+
+export interface ApCaseLink {
+  id: string
+  reference: string
+  status: CaseStatus
+}
+
+export interface ApInboxItem {
+  case: ApCaseLink
+  candidate: string
+  from_email: string
+  subject: string
+  received_at: string | null
+  invoices: string[]
+  amount: string | null
+  currency: string
+  classification: ApSituation | null
+  label: string
+  due: string | null
+  replied: boolean
+  open_tasks: number
+}
+
+export interface ApTowerRow {
+  entity_id: string
+  entity_code: string
+  vendor_id: string
+  candidate: string
+  bill_id: string
+  number: string
+  amount: string
+  balance: string
+  paid: string
+  terms: string | null
+  terms_source: string
+  received: string
+  due: string | null
+  days_to_due: number | null
+  situation: ApSituation
+  label: string
+  hold_reason: string | null
+  case: ApCaseLink | null
+}
+
+export interface ApTower {
+  as_of: string
+  books_as_of: string | null
+  currency: string | null
+  total_open: { amount: string; count: number }
+  due_7_days: { amount: string; count: number }
+  due_today: { amount: string; count: number }
+  overdue: { amount: string; count: number }
+  rows: ApTowerRow[]
+  calendar: { day: string; amount: string; count: number }[]
+  entities: string[]
+}
+
+export interface ApTerms {
+  id: string
+  entity_id: string
+  vendor_id: string
+  vendor_name: string
+  net_days: number
+  agreement_ref: string
+  note: string | null
+  set_by: string
+  updated_at: string
+}
+
+export interface ApHold {
+  id: string
+  entity_id: string
+  bill_id: string
+  bill_number: string
+  vendor_id: string
+  reason: string
+  placed_by: string
+  created_at: string
+  released_at: string | null
+  released_by: string | null
+  release_note: string | null
 }
 
 export interface EmailStatus {
@@ -586,6 +778,8 @@ export const podApi = {
   exportPack: (caseId: string) => apiRequest<ReportPack>(`/pod/reporting/cases/${caseId}/packs`, { method: "POST" }),
   fpaCommentary: ({ caseId, version }: { caseId: string; version: number }) =>
     apiRequest<CaseDetail>(`/pod/fpa/cases/${caseId}/commentary`, { method: "POST", json: { expected_version: version } }),
+  fpaBreakdown: ({ caseId, period }: { caseId: string; period: string }) =>
+    apiRequest<FpaBreakdown>(`/pod/fpa/cases/${caseId}/breakdown${qs({ period })}`),
   fpaDrill: ({ caseId, accountId, period }: { caseId: string; accountId: string; period: string }) =>
     apiRequest<FpaDrill>(`/pod/fpa/cases/${caseId}/drill${qs({ account_id: accountId, period })}`),
 
@@ -658,6 +852,21 @@ export const podApi = {
       json: { action, expected_version: version, payload },
     }),
   reviewQueue: () => apiRequest<ReviewQueueItem[]>("/pod/review-queue"),
+  apInbox: (includeClosed = false) => apiRequest<ApInboxItem[]>(`/pod/ap/inbox${includeClosed ? "?include_closed=true" : ""}`),
+  apIntake: (body: { from_email: string; subject: string; body: string; entity_id?: string | null }) =>
+    apiRequest<CaseDetail>("/pod/ap/intake", { method: "POST", json: body }),
+  apTower: (entityId?: string | null) => apiRequest<ApTower>(`/pod/ap/tower${entityId ? `?entity_id=${entityId}` : ""}`),
+  apTerms: () => apiRequest<ApTerms[]>("/pod/ap/terms"),
+  apSetTerms: (body: { entity_id: string; vendor_id: string; net_days: number; agreement_ref: string; note?: string | null }) =>
+    apiRequest<ApTerms>("/pod/ap/terms", { method: "PUT", json: body }),
+  apDeleteTerms: (id: string) => apiRequest<void>(`/pod/ap/terms/${id}`, { method: "DELETE" }),
+  apHolds: () => apiRequest<ApHold[]>("/pod/ap/holds"),
+  apPlaceHold: (body: { entity_id: string; bill_id: string; reason: string }) =>
+    apiRequest<ApHold>("/pod/ap/holds", { method: "POST", json: body }),
+  apReleaseHold: ({ id, note }: { id: string; note: string }) =>
+    apiRequest<ApHold>(`/pod/ap/holds/${id}/release`, { method: "POST", json: { note } }),
+  customerTrail: (entityId: string, customerId: string) =>
+    apiRequest<CustomerTrail>(`/pod/trail/customers/${encodeURIComponent(customerId)}?entity_id=${entityId}`),
 
   messages: (status?: MessageStatus | null) => apiRequest<Message[]>(`/pod/messages${qs({ status })}`),
   createDraft: ({ caseId, draft }: { caseId: string; draft: MessageDraft }) =>

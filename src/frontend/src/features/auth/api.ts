@@ -15,7 +15,7 @@ export type UserRole =
 export type Area = "agent_catalog" | "service_pod" | "finance_pod"
 
 /** Service POD workflows (WorkflowKey in src/app/service_pod/core/workflows.py) */
-export type PodWorkflow = "ar_collections" | "bank_recon" | "fpa_trend" | "treasury" | "reporting"
+export type PodWorkflow = "ar_collections" | "bank_recon" | "fpa_trend" | "treasury" | "reporting" | "ap_followups"
 
 export interface User {
   id: string

@@ -6,6 +6,7 @@ core.registry.register(SPEC, WorkflowHooks(...), router), then import it here.
 """
 
 from src.app.service_pod.flows import (  # noqa: F401
+    ap_followups,
     ar_collections,
     bank_recon,
     fpa_trend,

@@ -78,9 +78,15 @@ class Issue:
     code: str
     detail: str
     blocking: bool
+    key: str  # stable across refreshes: what a person's resolve / dismiss is attached to
 
     def as_dict(self) -> dict[str, Any]:
-        return {"code": self.code, "detail": self.detail, "blocking": self.blocking}
+        return {
+            "key": self.key,
+            "code": self.code,
+            "detail": self.detail,
+            "blocking": self.blocking,
+        }
 
 
 def _in_unit(row: GlLine | Transaction, unit: str | None) -> bool:
@@ -146,6 +152,7 @@ def compute(doc: SnapshotDocument, sel: FpaSelection) -> dict[str, Any]:
                         f"{m}: the source has no {cls.value} row. A category with no activity "
                         "needs an explicit zero row; it is never assumed to be zero.",
                         True,
+                        f"missing_category:{m}:{cls.value}",
                     )
                 )
         by_month[m] = totals
@@ -279,8 +286,9 @@ def _change(
                     "unexplained_delta",
                     f"{p0} → {p1}: {acct.name} moved {gl_delta} in the GL but its Posted "
                     f"transactions explain {txn_delta} (difference {diff}). Correct the source "
-                    "evidence; a note can't settle it.",
+                    "evidence, or resolve it with a reason.",
                     True,
+                    f"unexplained_delta:{p0}:{p1}:{account_id}",
                 )
             )
         if acct.classification == AccountClass.INCOME:
@@ -362,6 +370,7 @@ def _contributors(groups: dict[str, list[Transaction]], current: str) -> list[di
                     {
                         "id": t.id,
                         "type": t.type,
+                        "counterparty": t.counterparty,  # the vendor / customer, per line
                         "date": t.date,
                         "period": t.period,
                         "amount": t.amount,
@@ -427,13 +436,76 @@ def _mapping(
     return out
 
 
+# The order a month's figures are explained in
+COUNTED_ORDER = [*OPERATING.values(), *NON_OPERATING.values()]
+
+
+def breakdown(doc: SnapshotDocument, period: str, unit: str | None) -> dict[str, Any]:
+    """How one month's figures are built: every P&L account's GL amount and where it is
+    counted, with the totals the trend uses (so a person can check the sums)."""
+    accounts = {a.id: a for a in doc.accounts or []}
+    rows: dict[str, dict[str, Any]] = {}
+    for g in doc.gl_lines or []:
+        if g.period != period or not _in_unit(g, unit) or g.account_id not in accounts:
+            continue
+        acct = accounts[g.account_id]
+        key = OPERATING.get(acct.classification) or NON_OPERATING.get(acct.classification)
+        if key is None:
+            continue  # balance sheet: not in the P&L
+        row = rows.setdefault(
+            g.account_id,
+            {
+                "account_id": g.account_id,
+                "account": acct.name,
+                "number": acct.number,
+                "classification": acct.classification.value,
+                "counted_as": key,
+                "amount": ZERO,
+                "gl_lines": 0,
+            },
+        )
+        row["amount"] += g.amount
+        row["gl_lines"] += 1
+    lines = sorted(
+        rows.values(),
+        key=lambda r: (COUNTED_ORDER.index(r["counted_as"]), -abs(r["amount"]), r["account"]),
+    )
+    totals: dict[str, Decimal | None] = dict.fromkeys(COUNTED_ORDER, None)
+    for r in lines:
+        totals[r["counted_as"]] = (totals[r["counted_as"]] or ZERO) + r["amount"]
+    return {"period": period, "business_unit": unit, "lines": lines, "totals": totals}
+
+
 def latest_change(state: dict[str, Any]) -> dict[str, Any] | None:
     changes: list[dict[str, Any]] = state.get("changes", [])
     return changes[-1] if changes else None
 
 
+def issue_key(issue: dict[str, Any]) -> str:
+    """The issue's key (cases computed before keys existed: its code and text)."""
+    return str(issue.get("key") or f"{issue.get('code')}:{issue.get('detail')}")
+
+
+def reviewed(state: dict[str, Any], issue: dict[str, Any]) -> dict[str, Any] | None:
+    """A person's resolve / dismiss of this issue, while the issue still reads the same."""
+    review: dict[str, Any] | None = (state.get("issue_reviews") or {}).get(issue_key(issue))
+    return review if review and review.get("detail") == issue.get("detail") else None
+
+
+def open_issues(state: dict[str, Any]) -> list[dict[str, Any]]:
+    """Blocking issues nobody has resolved or dismissed."""
+    return [i for i in state.get("issues", []) if i.get("blocking") and not reviewed(state, i)]
+
+
 def blocking_issues(state: dict[str, Any]) -> list[str]:
-    return [str(i["detail"]) for i in state.get("issues", []) if i.get("blocking")]
+    return [str(i["detail"]) for i in open_issues(state)]
+
+
+def kept_reviews(previous: dict[str, Any], pack: dict[str, Any]) -> dict[str, Any]:
+    """On refresh: the reviews of issues that are still there, unchanged."""
+    return {
+        issue_key(i): r for i in pack.get("issues", []) if (r := reviewed(previous, i)) is not None
+    }
 
 
 def money(value: Any) -> Decimal:

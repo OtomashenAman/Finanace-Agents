@@ -21,6 +21,7 @@ from src.app.service_pod.core.cases.models import CaseStatus
 from src.app.service_pod.core.cases.schemas import CaseDetail
 from src.app.service_pod.core.cases.service import get_case
 from src.app.service_pod.core.workflows import WorkflowKey
+from src.app.service_pod.flows.fpa_trend import engine as trend_engine
 from src.app.service_pod.flows.fpa_trend.schemas import AiStatement, FpaCommentary
 from src.app.service_pod.flows.fpa_trend.service import facts
 
@@ -103,7 +104,7 @@ async def draft_commentary(
     facts_for, audience = writer
     if case.status != CaseStatus.DRAFT:
         raise CaseActionError(f"Can't change the commentary while the case is {case.status.value}.")
-    if [i for i in case.state.get("issues", []) if i.get("blocking")]:
+    if trend_engine.open_issues(case.state):
         raise CaseActionError("Settle the data issues first: commentary on them would mislead.")
     cited = facts_for(case.state)
     known = {f.id for f in cited}

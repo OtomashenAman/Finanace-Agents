@@ -76,3 +76,43 @@ async def test_summary_counts_calls_failures_tokens_and_latency(
 async def test_monitoring_is_admin_only(prep: AsyncClient) -> None:
     assert (await prep.get(MONITORING)).status_code == 403
     assert (await prep.get(MONITORING, params={"days": 0})).status_code in (403, 422)
+
+
+async def test_service_pod_calls_are_counted_whatever_their_outcome(
+    admin: User, signed_in_client: ClientFactory, fake_llm: FakeLLM
+) -> None:
+    """Service POD / Finance POD calls (reading, drafting, commentary) show too: a good
+    answer, one the checks rejected (nothing used), and a provider failure."""
+    from pydantic import BaseModel
+
+    from src.app.service_pod.common.ai import AiOutputRejectedError, extract
+
+    class Reading(BaseModel):
+        amount: str
+
+    fake_llm.output = {"amount": "100"}
+    await extract(
+        fake_llm, system="s", user="u", schema=Reading, prompt_version="ar_reply/v2",
+        validate=lambda r: [],
+    )  # fmt: skip
+    with pytest.raises(AiOutputRejectedError):
+        await extract(
+            fake_llm, system="s", user="u", schema=Reading, prompt_version="ar_reply/v2",
+            validate=lambda r: ["100 isn't in the reply"],
+        )  # fmt: skip
+    fake_llm.error = LLMError("Azure OpenAI timed out")
+    with pytest.raises(LLMError):
+        await extract(
+            fake_llm, system="s", user="u", schema=Reading, prompt_version="pod_wording/v1",
+            validate=lambda r: [],
+        )  # fmt: skip
+
+    body = (await (await signed_in_client(admin)).get(MONITORING)).json()
+    t = body["totals"]
+    assert (t["calls"], t["ok"], t["failed"]) == (3, 1, 2)
+    agents = {a["label"]: a for a in body["by_agent"]}
+    assert agents["AR Collections · reading replies"]["calls"] == 2
+    assert agents["Service POD · email drafting"]["failed"] == 1
+    statuses = sorted(c["status"] for c in body["recent_calls"])
+    assert statuses == ["failed", "ok", "rejected"]
+    assert all(c["run"] is None and c["source"] for c in body["recent_calls"])

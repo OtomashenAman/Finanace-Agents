@@ -49,6 +49,7 @@ def month_end(period: str) -> date:
 class RecordType(StrEnum):
     VENDOR = "vendor"
     BILL = "bill"
+    BILL_PAYMENT = "bill_payment"
     PURCHASE_ORDER = "purchase_order"
     ACCOUNT = "account"
     CUSTOMER = "customer"
@@ -88,6 +89,8 @@ class Vendor(Record):
     email: str | None = Field(default=None, max_length=320)
     tax_id: str | None = Field(default=None, max_length=50)
     active: bool = True
+    terms: str | None = Field(default=None, max_length=100)  # e.g. "Net 30"
+    terms_days: int | None = Field(default=None, ge=0, le=365)  # the terms' due days
 
     @property
     def reference(self) -> str:
@@ -106,6 +109,9 @@ class Bill(Record):
     po_number: str | None = Field(default=None, max_length=100)
     account: str | None = Field(default=None, max_length=100)
     balance: Money | None = None  # still to pay; None when the source doesn't say
+    vendor_id: str | None = Field(default=None, max_length=100)  # the source's vendor id
+    terms: str | None = Field(default=None, max_length=100)
+    terms_days: int | None = Field(default=None, ge=0, le=365)
 
     @property
     def reference(self) -> str:
@@ -127,6 +133,38 @@ class Bill(Record):
     def open_amount(self) -> Decimal:
         """The balance; without one, the whole total (a bill is unpaid unless told otherwise)."""
         return self.balance if self.balance is not None else self.total
+
+
+class BillApplied(BaseModel):
+    bill_id: str = Field(min_length=1, max_length=100)
+    amount: Money
+
+
+class BillPayment(Record):
+    """A payment made to a supplier, and the bills it paid."""
+
+    doc_number: str | None = Field(default=None, max_length=100)  # check / reference no.
+    vendor_name: str = Field(min_length=1, max_length=200)
+    vendor_id: str | None = Field(default=None, max_length=100)
+    total: Money
+    pay_date: date | None = None
+    applied: list[BillApplied] = []
+
+    @property
+    def reference(self) -> str:
+        return self.doc_number or f"Bill payment {self.external_id}"
+
+    @property
+    def counterparty(self) -> str | None:
+        return self.vendor_name
+
+    @property
+    def amount(self) -> Decimal | None:
+        return self.total
+
+    @property
+    def txn_date(self) -> date | None:
+        return self.pay_date
 
 
 class PurchaseOrder(Record):
@@ -385,6 +423,7 @@ class PeriodResult(Record):
 RECORD_MODELS: dict[RecordType, type[Record]] = {
     RecordType.VENDOR: Vendor,
     RecordType.BILL: Bill,
+    RecordType.BILL_PAYMENT: BillPayment,
     RecordType.PURCHASE_ORDER: PurchaseOrder,
     RecordType.ACCOUNT: Account,
     RecordType.CUSTOMER: Customer,
@@ -399,6 +438,7 @@ RECORD_MODELS: dict[RecordType, type[Record]] = {
 RECORD_LABELS: dict[RecordType, str] = {
     RecordType.VENDOR: "Vendors",
     RecordType.BILL: "Bills (supplier invoices)",
+    RecordType.BILL_PAYMENT: "Bill payments (paid to suppliers)",
     RecordType.PURCHASE_ORDER: "Purchase orders",
     RecordType.ACCOUNT: "Chart of accounts",
     RecordType.CUSTOMER: "Customers",

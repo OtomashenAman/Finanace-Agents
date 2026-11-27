@@ -166,3 +166,41 @@ async def test_daily_jobs_are_queued_once_per_day(db: AsyncSession, fake_llm: Fa
         pass
     await db.refresh(job)
     assert job.status == JobStatus.SUCCEEDED
+
+
+async def test_periodic_jobs_show_as_checks_not_as_failures(
+    db: AsyncSession,
+    signed_in_client: ClientFactory,
+    make_user: MakeUser,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Reading the mailbox every minute: a timed-out run is retried by the next one, so it's
+    summarised (working / blip / failing) instead of listed as a job that gave up."""
+    monkeypatch.setattr(queue, "_EVERY", [("pod.read_mailbox", lambda: 60)])
+    now = utcnow()
+
+    def run(minutes_ago: int, ok: bool) -> Job:
+        return Job(
+            kind="pod.read_mailbox",
+            payload={"slot": minutes_ago},
+            status=JobStatus.SUCCEEDED if ok else JobStatus.FAILED,
+            attempts=1,
+            max_attempts=1,
+            last_error=None if ok else "GraphError: Microsoft Graph didn't answer in time.",
+            finished_at=now - timedelta(minutes=minutes_ago),
+        )
+
+    db.add_all([run(5, False), run(4, True), run(3, True)])
+    await db.commit()
+    admin = await signed_in_client(await make_user("ops@example.com", UserRole.FINANCE_ADMIN))
+    body = (await admin.get(JOBS)).json()
+    (check,) = body["checks"]
+    assert (check["status"], check["failed_24h"], check["runs_24h"]) == ("healthy", 1, 3)
+    assert body["failures"] == []  # not listed as "gave up"
+    assert (body["failed"], body["failed_24h"]) == (1, 1)
+
+    db.add_all([run(2, False), run(1, False), run(0, False)])
+    await db.commit()
+    (check,) = (await admin.get(JOBS)).json()["checks"]
+    assert (check["status"], check["failing_streak"]) == ("failing", 3)
+    assert "didn't answer" in check["last_error"]

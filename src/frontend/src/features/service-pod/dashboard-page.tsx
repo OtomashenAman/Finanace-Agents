@@ -396,7 +396,8 @@ function PromiseList({ items, empty }: { items: PromiseItem[]; empty: string }) 
             {p.case_reference}
           </Link>
           <span className="min-w-0 flex-1 truncate">
-            {p.case_title} · {p.invoice_number}
+            {p.invoice_number}
+            {p.customer ? ` · ${p.customer}` : ` · ${p.case_title}`}
           </span>
           <span className="font-semibold tabular-nums">{fmt(p.amount, p.currency)}</span>
           <span className="w-24 text-right text-xs text-muted-foreground">{p.expected_date}</span>

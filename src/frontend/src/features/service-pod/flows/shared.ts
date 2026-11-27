@@ -5,6 +5,8 @@ export interface InvoiceState {
   due_date: string
   balance: string
   days_overdue?: number
+  /** Who the invoice is for (else the case's customer) */
+  customer?: string | null
 }
 
 export const money = (value: unknown, currency: unknown) =>

@@ -11,7 +11,7 @@ import typing
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
-from typing import Any
+from typing import Any, get_origin
 
 from openpyxl import load_workbook
 from pydantic import ValidationError
@@ -146,6 +146,7 @@ def _normalize(header: str) -> str:
 _SHEET_NAMES: dict[RecordType, tuple[str, ...]] = {
     RecordType.VENDOR: ("vendors", "vendor", "suppliers", "vendormaster"),
     RecordType.BILL: ("bills", "bill", "supplierinvoices", "apinvoices", "payables"),
+    RecordType.BILL_PAYMENT: ("billpayments", "billpayment", "supplierpayments", "appayments"),
     RecordType.PURCHASE_ORDER: ("purchaseorders", "purchaseorder", "pos"),
     RecordType.ACCOUNT: ("chartofaccounts", "accounts", "coa"),
     RecordType.CUSTOMER: ("customers", "customer", "clients"),
@@ -239,6 +240,8 @@ def fields_for(record_type: RecordType) -> dict[str, bool]:
     return {
         name: info.is_required() and name != "external_id"
         for name, info in model.model_fields.items()
+        # A list (e.g. the bills a payment paid) can't come from one spreadsheet column
+        if get_origin(info.annotation) is not list
     }
 
 

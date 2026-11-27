@@ -30,10 +30,12 @@ import src.app.finance_pod.settings.models
 import src.app.finance_pod.sourcing.models
 import src.app.governance.models
 import src.app.jobs.models
+import src.app.monitoring.models
 import src.app.service_pod.core.cases.models
 import src.app.service_pod.core.messaging.models
 import src.app.service_pod.core.snapshots.models
 import src.app.service_pod.core.tasks.models
+import src.app.service_pod.flows.ap_followups.models
 import src.app.service_pod.flows.reporting.models  # noqa: F401
 from src.app.common.models import Base
 

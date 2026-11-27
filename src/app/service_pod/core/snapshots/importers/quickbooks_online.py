@@ -14,15 +14,21 @@ from src.app.core.config import get_settings
 from src.app.data_sources.models import DataSource, FinanceRecord, IntegrationEnvironment
 from src.app.data_sources.records import RECORD_MODELS, RecordType
 from src.app.data_sources.records import Account as QbAccount
+from src.app.data_sources.records import Bill as QbBill
+from src.app.data_sources.records import BillPayment as QbBillPayment
 from src.app.data_sources.records import Customer as QbCustomer
 from src.app.data_sources.records import Invoice as QbInvoice
 from src.app.data_sources.records import Payment as QbPayment
+from src.app.data_sources.records import Vendor as QbVendor
 from src.app.service_pod.core.snapshots.contract import (
     Account,
     AccountClass,
     Allocation,
     BalanceSheet,
     Basis,
+    Bill,
+    BillApplication,
+    BillPayment,
     CloseStatus,
     Customer,
     GlLine,
@@ -33,6 +39,7 @@ from src.app.service_pod.core.snapshots.contract import (
     Provenance,
     SnapshotDocument,
     Transaction,
+    Vendor,
 )
 from src.app.service_pod.core.snapshots.exceptions import SnapshotInvalidError
 from src.app.service_pod.core.snapshots.importers.base import (
@@ -255,6 +262,15 @@ async def from_quickbooks(
         except ValidationError as exc:
             left_out.append(f"account {a.name}: {validation_message(exc)}")
 
+    payables = _payables(
+        await _records(session, source, RecordType.VENDOR),
+        await _records(session, source, RecordType.BILL),
+        await _records(session, source, RecordType.BILL_PAYMENT),
+        limit,
+        fixed,
+        left_out,
+    )
+
     if notes is not None:
         notes.extend(_summary("Repaired from QuickBooks", fixed))
         notes.extend(_summary("Left out of the snapshot", left_out))
@@ -269,7 +285,127 @@ async def from_quickbooks(
         list(pod_accounts.values()),
         pnl,
         notes,
+        payables,
     )
+
+
+Payables = tuple[list[Vendor], list[Bill], list[BillPayment]]
+
+
+def _payables(
+    vendors: list[QbVendor],
+    bills: list[QbBill],
+    bill_payments: list[QbBillPayment],
+    limit: int,
+    fixed: list[str],
+    left_out: list[str],
+) -> Payables:
+    """Suppliers / candidates, their bills and what was paid to them (accounts payable)."""
+    pod_vendors: dict[str, Vendor] = {}
+    by_name: dict[str, str] = {}
+    for v in vendors:
+        if v.external_id in pod_vendors:
+            continue
+        try:
+            pod_vendors[v.external_id] = Vendor(
+                id=v.external_id,
+                name=v.name,
+                email=_email(v.email),
+                terms=v.terms,
+                terms_days=v.terms_days,
+            )
+        except ValidationError as exc:
+            left_out.append(f"vendor {v.name}: {validation_message(exc)}")
+            continue
+        by_name.setdefault(v.name.lower(), v.external_id)
+
+    def vendor_id(external: str | None, name: str) -> str:
+        if external and external in pod_vendors:
+            return external
+        found = by_name.get(name.lower())
+        if found is None:
+            found = f"unlisted:{name.lower()}"[:100]
+            pod_vendors[found] = Vendor(id=found, name=name)
+            by_name[name.lower()] = found
+            fixed.append(
+                f"vendor {name} isn't in the QuickBooks vendor list (inactive or deleted): "
+                "kept with its bills, no email on file"
+            )
+        return found
+
+    # Open bills first, then the newest, so a cut at the row limit drops old paid ones
+    bills.sort(key=lambda b: (b.open_amount <= 0, -(b.bill_date or date.min).toordinal()))
+    pod_bills: list[Bill] = []
+    for b in bills:
+        what = f"bill {b.doc_number}"
+        if len(pod_bills) >= limit:
+            left_out.append(f"bills beyond the newest {limit}")
+            break
+        if any(x.id == b.external_id for x in pod_bills):
+            continue
+        txn_date = b.bill_date or b.due_date
+        if txn_date is None:
+            left_out.append(f"{what}: no date")
+            continue
+        if b.total < 0:
+            left_out.append(f"{what}: negative amount (a credit)")
+            continue
+        balance = b.open_amount
+        if balance < 0 or balance > b.total:
+            fixed.append(f"{what}: balance {balance} outside 0..{b.total}, capped")
+            balance = min(max(balance, Decimal(0)), b.total)
+        try:
+            pod_bills.append(
+                Bill(
+                    id=b.external_id,
+                    number=b.doc_number,
+                    vendor_id=vendor_id(b.vendor_id, b.vendor_name),
+                    txn_date=txn_date,
+                    due_date=b.due_date,
+                    amount=b.total,
+                    balance=balance,
+                    terms=b.terms,
+                    terms_days=b.terms_days,
+                )
+            )
+        except ValidationError as exc:
+            left_out.append(f"{what}: {validation_message(exc)}")
+    bill_ids = {b.id for b in pod_bills}
+
+    bill_payments.sort(key=lambda p: -(p.pay_date or date.min).toordinal())
+    pod_payments: list[BillPayment] = []
+    for p in bill_payments:
+        what = f"bill payment {p.reference}"
+        if p.total <= 0 or any(x.id == p.external_id for x in pod_payments):
+            continue
+        if len(pod_payments) >= limit:
+            left_out.append(f"bill payments beyond the newest {limit}")
+            break
+        if p.pay_date is None:
+            left_out.append(f"{what}: no date")
+            continue
+        applied = []
+        room = p.total
+        for a in p.applied:
+            if a.bill_id not in bill_ids or a.amount <= 0 or room <= 0:
+                continue
+            amount = min(a.amount, room)
+            applied.append(BillApplication(bill_id=a.bill_id, amount=amount))
+            room -= amount
+        try:
+            pod_payments.append(
+                BillPayment(
+                    id=p.external_id,
+                    vendor_id=vendor_id(p.vendor_id, p.vendor_name),
+                    date=p.pay_date,
+                    amount=p.total,
+                    reference=p.doc_number,
+                    applied=applied,
+                )
+            )
+        except ValidationError as exc:
+            left_out.append(f"{what}: {validation_message(exc)}")
+    return list(pod_vendors.values()), pod_bills, pod_payments
 
 
 def _details(inv: QbInvoice, fixed: list[str]) -> InvoiceDetails | None:
@@ -316,6 +452,7 @@ def _document(
     accounts: list[Account],
     pnl: PnlReports | None,
     notes: list[str] | None,
+    payables: Payables | None = None,
 ) -> SnapshotDocument:
     gl_lines: list[GlLine] | None = None
     transactions: list[Transaction] | None = None
@@ -358,6 +495,8 @@ def _document(
         "payments": payments,
         "accounts": accounts,
     }
+    if payables is not None:
+        common["vendors"], common["bills"], common["bill_payments"] = payables
     try:
         doc = SnapshotDocument(
             **common,

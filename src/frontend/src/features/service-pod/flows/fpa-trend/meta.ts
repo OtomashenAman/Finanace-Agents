@@ -20,6 +20,8 @@ export interface FpaMetric {
 export interface FpaTxn {
   id: string
   type: string
+  /** The vendor (bills) or customer (invoices); missing on cases computed before it was kept */
+  counterparty?: string | null
   date: string
   period: string
   amount: Amount
@@ -104,7 +106,9 @@ export interface FpaState {
   yoy: { period: string; prior_period: string; revenue_prior: Amount; revenue_pct: Amount | null }[]
   seasonality: { observations: number; indices: Record<string, Amount> } | null
   mapping: { account_id: string; account: string; number: string | null; classification: string; counted_as: string }[]
-  issues: { code: string; detail: string; blocking: boolean }[]
+  issues: DataIssue[]
+  /** A person's resolve / dismiss, by issue key */
+  issue_reviews?: Record<string, IssueReview> | null
   caveats: string[]
   commentary?: {
     by: "ai" | "hand"
@@ -157,4 +161,33 @@ export function monthLabel(period: string, short = false): string {
   return short ? name : `${name} ${period.slice(0, 4)}`
 }
 
-export const blockingIssues = (s: FpaState) => s.issues.filter((i) => i.blocking)
+/** A problem the engine found in the source data (blocking: holds the sign-off) */
+export interface DataIssue {
+  key?: string
+  code: string
+  detail: string
+  blocking: boolean
+}
+
+/** Human in the loop: a person resolved (handled it) or dismissed (not a real problem) an issue */
+export interface IssueReview {
+  decision: "resolved" | "dismissed"
+  reason: string
+  by: string
+  at: string
+  /** The issue's text when reviewed: the review holds only while it reads the same */
+  detail: string
+}
+
+type WithIssues = { issues: DataIssue[]; issue_reviews?: Record<string, IssueReview> | null }
+
+/** Cases computed before issues had keys: the code and text (as the server does) */
+export const issueKey = (i: DataIssue) => i.key ?? `${i.code}:${i.detail}`
+
+export function issueReview(s: WithIssues, i: DataIssue): IssueReview | null {
+  const r = s.issue_reviews?.[issueKey(i)]
+  return r && r.detail === i.detail ? r : null
+}
+
+/** Blocking issues nobody has resolved or dismissed */
+export const blockingIssues = (s: WithIssues) => s.issues.filter((i) => i.blocking && !issueReview(s, i))

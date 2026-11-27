@@ -16,6 +16,7 @@ class WorkflowKey(StrEnum):
     FPA_TREND = "fpa_trend"
     TREASURY = "treasury"
     REPORTING = "reporting"
+    AP_FOLLOWUPS = "ap_followups"
 
 
 @dataclass(frozen=True)

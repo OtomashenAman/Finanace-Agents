@@ -38,7 +38,7 @@ export function DailyCallsChart({ days }: { days: LlmDay[] }) {
   const px = (n: number) => (n / top) * HEIGHT
 
   return (
-    <figure className="space-y-3">
+    <figure className="relative space-y-3">
       <figcaption className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-sm font-semibold text-brand-navy">AI calls per day</span>
         <span className="flex items-center gap-4 text-xs text-muted-foreground">

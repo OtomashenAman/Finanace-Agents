@@ -72,11 +72,32 @@ async def _fpa_case(session: AsyncSession, case_id: uuid.UUID) -> PodCase:
     return case
 
 
+async def _trend_case(session: AsyncSession, case_id: uuid.UUID) -> PodCase:
+    """A case with the trend pack: FP&A, or Reporting (which computes it the same way)."""
+    case = await load_case(session, case_id)
+    if case.workflow not in (WorkflowKey.FPA_TREND, WorkflowKey.REPORTING):
+        raise CaseNotFoundError
+    return case
+
+
+async def breakdown(session: AsyncSession, case_id: uuid.UUID, period: str) -> dict[str, Any]:
+    """One month of the case: each P&L account's GL amount and where it's counted."""
+    case = await _trend_case(session, case_id)
+    if period not in (case.state.get("months") or []):
+        raise CaseNotFoundError("That month isn't in the case.")
+    snap = await session.get(PodSnapshot, case.snapshot_id)
+    assert snap is not None  # noqa: S101 - RESTRICT foreign key
+    data: dict[str, Any] = plain(
+        engine.breakdown(snapshots.document(snap), period, case.state.get("business_unit"))
+    )
+    return data
+
+
 async def drill(
     session: AsyncSession, case_id: uuid.UUID, account_id: str, period: str
 ) -> dict[str, Any]:
     """One account in one month: its GL line(s) and every transaction (any status)."""
-    case = await _fpa_case(session, case_id)
+    case = await _trend_case(session, case_id)
     snap = await session.get(PodSnapshot, case.snapshot_id)
     assert snap is not None  # noqa: S101
     doc = snapshots.document(snap)

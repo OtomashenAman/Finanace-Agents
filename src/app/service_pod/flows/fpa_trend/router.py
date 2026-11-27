@@ -51,6 +51,14 @@ async def fpa_commentary(
     return await narrative.draft_commentary(session, access, case_id, body.expected_version, llm)
 
 
+@router.get("/cases/{case_id}/breakdown", responses=_ERRORS)
+async def fpa_breakdown(
+    case_id: uuid.UUID, period: Period, session: SessionDep, _: PodAccessDep
+) -> dict[str, Any]:
+    """How one month's figures are built: each P&L account's GL amount and where it counts."""
+    return await views.breakdown(session, case_id, period)
+
+
 @router.get("/cases/{case_id}/drill", responses=_ERRORS)
 async def fpa_drill(
     case_id: uuid.UUID, account_id: str, period: Period, session: SessionDep, _: PodAccessDep

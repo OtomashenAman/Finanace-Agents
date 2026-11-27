@@ -14,7 +14,15 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from src.app.core.errors import AppError
-from src.app.core.llm.base import ImageInput, LLMProvider, LLMResult
+from src.app.core.llm.base import (
+    ImageInput,
+    LLMError,
+    LLMNotConfiguredError,
+    LLMProvider,
+    LLMResult,
+)
+from src.app.monitoring.models import AiCallStatus
+from src.app.monitoring.recorder import record_call
 
 
 class AiOutputRejectedError(AppError):
@@ -61,18 +69,52 @@ async def extract[T: BaseModel](
     images: Sequence[ImageInput] = (),
 ) -> Extraction[T]:
     """Structured output that also passes `validate` (a list of problems; empty = valid).
-    LLMError from the provider propagates unchanged."""
-    if images:
-        result = await llm.generate_structured(
-            system=system, user=user, schema=schema, images=images
+    LLMError from the provider propagates unchanged. Every call is recorded for the AI
+    monitoring page, whatever its outcome."""
+    try:
+        if images:
+            result = await llm.generate_structured(
+                system=system, user=user, schema=schema, images=images
+            )
+        else:
+            result = await llm.generate_structured(system=system, user=user, schema=schema)
+    except LLMNotConfiguredError as exc:
+        await record_call(
+            purpose=prompt_version,
+            status=AiCallStatus.NOT_CONFIGURED,
+            provider=llm.name,
+            model=llm.model,
+            error=str(exc),
         )
-    else:
-        result = await llm.generate_structured(system=system, user=user, schema=schema)
+        raise
+    except LLMError as exc:
+        await record_call(
+            purpose=prompt_version,
+            status=AiCallStatus.FAILED,
+            provider=llm.name,
+            model=llm.model,
+            error=str(exc),
+        )
+        raise
     problems = validate(result.output)
-    if problems:
-        raise AiOutputRejectedError(
-            "the AI's reading didn't hold up against the reply: " + "; ".join(problems[:5])
-        )
+    message = (
+        "the AI's reading didn't hold up against the reply: " + "; ".join(problems[:5])
+        if problems
+        else None
+    )
+    await record_call(
+        purpose=prompt_version,
+        status=AiCallStatus.REJECTED if problems else AiCallStatus.OK,
+        provider=result.provider,
+        model=result.model,
+        error=message,
+        input_tokens=result.usage.input_tokens,
+        output_tokens=result.usage.output_tokens,
+        cached_tokens=result.usage.cached_tokens,
+        latency_ms=result.latency_ms,
+    )
+    if message:
+        raise AiOutputRejectedError(message)
     return Extraction(result.output, _provenance(result, prompt_version))
 
 

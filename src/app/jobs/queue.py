@@ -81,6 +81,11 @@ def every(kind: str, seconds: Callable[[], int | None]) -> Callable[[Handler], H
     return register
 
 
+def periodic_kinds() -> dict[str, int]:
+    """The kinds queued every N seconds that are switched on, with their N."""
+    return {kind: n for kind, seconds in _EVERY if (n := seconds())}
+
+
 async def schedule_periodic(session: AsyncSession) -> int:
     """Queue the current slot of each periodic job unless already queued (commits)."""
     now = utcnow().timestamp()

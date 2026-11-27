@@ -12,7 +12,7 @@ const TABS = [
 
 export function AdminTabs() {
   return (
-    <nav aria-label="Admin settings" className="mb-6 flex gap-1 border-b">
+    <nav aria-label="Admin settings" className="mb-6 flex gap-1 overflow-x-auto border-b">
       {TABS.map(({ to, label }) => (
         <NavLink
           key={to}

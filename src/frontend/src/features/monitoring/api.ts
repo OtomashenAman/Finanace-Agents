@@ -1,6 +1,7 @@
 import { apiRequest } from "@/lib/api"
 
-export type LlmStatus = "ok" | "failed" | "not_configured"
+/** rejected: the model answered but the app's checks refused the answer (counted as failed) */
+export type LlmStatus = "ok" | "failed" | "rejected" | "not_configured"
 
 export interface LlmTotals {
   calls: number
@@ -42,7 +43,10 @@ export interface LlmCall {
   provider: string
   model: string
   prompt_version: string
-  run: { id: string; reference: string; agent_key: string; agent_name: string }
+  /** Which agent or feature made the call */
+  source: string
+  /** Agent Catalog calls: the run they explain */
+  run: { id: string; reference: string; agent_key: string; agent_name: string } | null
   input_tokens: number | null
   output_tokens: number | null
   latency_ms: number | null
@@ -79,13 +83,30 @@ export interface QueueJob {
   run_link: string | null
 }
 
+/** A job the worker runs every N seconds, e.g. reading the mailbox */
+export interface RecurringCheck {
+  kind: string
+  interval_seconds: number
+  status: "healthy" | "blip" | "failing" | "idle"
+  last_success_at: string | null
+  last_failure_at: string | null
+  last_error: string | null
+  failing_streak: number
+  runs_24h: number
+  failed_24h: number
+}
+
 export interface QueueSummary {
   queued: number
   running: number
+  /** All time */
   failed: number
+  failed_24h: number
   succeeded_24h: number
   oldest_queued_seconds: number | null
   by_kind: { kind: string; queued: number; running: number; succeeded: number; failed: number }[]
+  checks: RecurringCheck[]
+  /** One-off jobs that failed for good (periodic ones are summarised in checks) */
   failures: QueueJob[]
   retrying: QueueJob[]
 }

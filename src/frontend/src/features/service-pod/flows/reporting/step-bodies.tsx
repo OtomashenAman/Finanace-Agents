@@ -12,14 +12,13 @@ import { formatDateTime } from "../../labels"
 import { attempt } from "../../ui"
 import { CheckRow } from "../shared-ui"
 import { amount, marginLabel, monthLabel, pct, signed } from "../fpa-trend/meta"
-import { Commentary, Corrections, FollowUps, TrendsAndDrivers } from "../fpa-trend/step-bodies"
+import { Commentary, Corrections, DataIssues, FollowUps, TrendsAndDrivers } from "../fpa-trend/step-bodies"
 import { reportState } from "./meta"
 
 // --- 1. month & controls -----------------------------------------------------------------
 
 export function MonthAndControls({ c }: { c: CaseDetail }) {
   const s = reportState(c)
-  const issues = s.issues.filter((i) => i.blocking)
   const scope = c.review_tasks.filter((t) => t.kind === "scope")
   return (
     <>
@@ -39,13 +38,7 @@ export function MonthAndControls({ c }: { c: CaseDetail }) {
               : `AR aging is as of ${s.aging.as_of}, not ${s.aging.month_end}: ${scope.some((t) => t.status === "open") ? "the Controller must settle it" : "settled"}`}
           </CheckRow>
         </ul>
-        {issues.length > 0 && (
-          <ul className="mt-3 space-y-1.5 border-t pt-3 text-sm text-red-800">
-            {issues.map((i) => (
-              <li key={i.detail}>{i.detail}</li>
-            ))}
-          </ul>
-        )}
+        <DataIssues c={c} s={s} />
         {s.close.required_checks.length > 0 && (
           <p className="mt-3 border-t pt-3 text-xs text-muted-foreground">Close checklist in the source: {s.close.required_checks.join(" · ")}</p>
         )}

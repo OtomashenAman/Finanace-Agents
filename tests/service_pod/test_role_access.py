@@ -54,10 +54,10 @@ def person(
 async def test_each_role_starts_with_its_workflows(pod: AsyncClient) -> None:
     expected = {
         "ar_specialist": ["ar_collections"],
-        "accountant": ["bank_recon"],
+        "accountant": ["bank_recon", "ap_followups"],
         "treasury_analyst": ["treasury"],
         "fpa_analyst": ["fpa_trend"],
-        "controller": ["ar_collections", "bank_recon", "reporting"],
+        "controller": ["ar_collections", "bank_recon", "reporting", "ap_followups"],
         "user": [],
     }
     for role, workflows in expected.items():
@@ -80,6 +80,7 @@ async def test_each_role_starts_with_its_workflows(pod: AsyncClient) -> None:
         "fpa_trend",
         "treasury",
         "reporting",
+        "ap_followups",
     ]
 
 

@@ -1,7 +1,7 @@
 import type { CaseDetail } from "../../api"
 import { caseNext, emailNext, isLocked } from "../next"
 import type { FlowStep, NextAction } from "../types"
-import { marginLabel, monthLabel } from "../fpa-trend/meta"
+import { blockingIssues, marginLabel, monthLabel } from "../fpa-trend/meta"
 import { controllerSigned, reportState } from "./meta"
 import { CfoApproval, ControllerReview, MonthAndControls, StatementsAndVariance } from "./step-bodies"
 
@@ -9,7 +9,7 @@ export const REPORTING_STEPS: FlowStep[] = [
   {
     key: "controls",
     label: "Month & controls",
-    badge: (c) => reportState(c).issues.filter((i) => i.blocking).length + c.review_tasks.filter((t) => t.kind === "scope" && t.status === "open").length,
+    badge: (c) => blockingIssues(reportState(c)).length + c.review_tasks.filter((t) => t.kind === "scope" && t.status === "open").length,
     summary: (c) => {
       const s = reportState(c)
       return `${monthLabel(s.report_month)} against ${monthLabel(s.prior_month)} · every control passed`
@@ -46,9 +46,9 @@ export const REPORTING_STEPS: FlowStep[] = [
 export function reportingNextAction(c: CaseDetail): NextAction {
   if (isLocked(c)) return caseNext(c, "cfo")
   const s = reportState(c)
-  const issues = s.issues.filter((i) => i.blocking).length
+  const issues = blockingIssues(s).length
   if (issues)
-    return { text: `Settle ${issues} control issue${issues > 1 ? "s" : ""}: correct the source and refresh (nothing is filled in)`, step: "controls", kind: "do", phase: "review" }
+    return { text: `Settle ${issues} control issue${issues > 1 ? "s" : ""}: correct the source and refresh, or resolve or dismiss each with a reason`, step: "controls", kind: "do", phase: "review" }
   if (c.review_tasks.some((t) => t.kind === "scope" && t.status === "open"))
     return { text: "Settle the AR aging date: evidence, or keep it as a disclosed limitation", step: "controls", kind: "do", phase: "review" }
   if (!s.commentary) return { text: "Review the statements and variances, then draft the pack commentary", step: "statements", kind: "do", phase: "analysis" }

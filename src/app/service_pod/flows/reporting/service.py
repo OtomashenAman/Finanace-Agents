@@ -43,7 +43,7 @@ async def on_create(
         kept |= {
             k: previous[k] for k in ("commentary", "follow_ups", "mapping_review") if k in previous
         }
-    case.state = {**pack, **kept}
+    case.state = {**pack, **kept, **fpa.keep_reviews(previous, pack)}
     if refresh:
         await ensure_scope_task(session, case)
 

@@ -32,7 +32,32 @@ PNL = {
 
 def figures(state: dict[str, Any]) -> dict[str, Any]:
     """The computed part of the state (what commentary and approvals are about)."""
-    return {k: state.get(k) for k in ("months", "metrics", "changes", "issues")}
+    out = {k: state.get(k) for k in ("months", "metrics")}
+    # Figures, not presentation: a transaction's counterparty (shown per line) isn't one
+    out["changes"] = _without_key(state.get("changes"), "counterparty", inside="transactions")
+    # Issues by what they say (cases computed before issue keys existed compare equal)
+    out["issues"] = [{k: v for k, v in i.items() if k != "key"} for i in state.get("issues") or []]
+    return out
+
+
+def _without_key(value: Any, key: str, inside: str, within: bool = False) -> Any:
+    """`value` with `key` removed from the dicts listed under `inside` (at any depth)."""
+    if isinstance(value, dict):
+        return {
+            k: _without_key(v, key, inside, k == inside)
+            for k, v in value.items()
+            if not (within and k == key)
+        }
+    if isinstance(value, list):
+        return [_without_key(v, key, inside, within) for v in value]
+    return value
+
+
+def keep_reviews(previous: dict[str, Any], pack: dict[str, Any]) -> dict[str, Any]:
+    """A person's resolve / dismiss carries over to a newer source while the issue is
+    unchanged; a changed or new issue is open again."""
+    reviews = engine.kept_reviews(previous, pack)
+    return {"issue_reviews": reviews} if reviews else {}
 
 
 async def on_create(
@@ -47,7 +72,7 @@ async def on_create(
         kept |= {
             k: previous[k] for k in ("commentary", "follow_ups", "mapping_review") if k in previous
         }
-    case.state = {**pack, **kept}
+    case.state = {**pack, **kept, **keep_reviews(previous, pack)}
 
 
 def correction_reference(case: PodCase, correction_id: str) -> str:

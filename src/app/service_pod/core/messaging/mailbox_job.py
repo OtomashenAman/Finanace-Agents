@@ -16,7 +16,7 @@ from src.app.common.context import RequestContext
 from src.app.core.config import get_settings
 from src.app.core.errors import AppError
 from src.app.jobs.queue import JobContext, every, handler
-from src.app.service_pod.core.messaging import service
+from src.app.service_pod.core.messaging import new_mail, service
 from src.app.service_pod.core.messaging.graph import GraphMailbox, InboxItem
 from src.app.service_pod.core.messaging.inbound import answers_subject, normalize_id, parse_eml
 from src.app.service_pod.core.messaging.models import (
@@ -103,11 +103,14 @@ async def _read_one(
     by_id: dict[str, PodMessage],
     ctx: JobContext,
 ) -> None:
-    """Import one inbox mail as a case reply when it answers a sent message; log why not."""
+    """Import one inbox mail as a case reply when it answers a sent message; else offer it
+    to the workflows that take new mail in (a candidate's question); log why not."""
     if item.sender not in recipients:
-        log.info(
-            "mailbox: skipped %s from %s: not an address any case mailed", item.id, item.sender
-        )
+        if not await _new_mail(session, mailbox, item, None, ctx):
+            log.info(
+                "mailbox: skipped %s from %s: not an address any case mailed",
+                item.id, item.sender,
+            )  # fmt: skip
         return
     raw = await mailbox.mime(item.id)
     try:
@@ -127,12 +130,13 @@ async def _read_one(
                 )  # fmt: skip
                 return
         if original is None:
-            log.info(
-                "mailbox: skipped %s from %s: answers no message sent from a case "
-                "(subject %r, %s)",
-                item.id, item.sender, parsed.subject,
-                "references unknown messages" if parsed.replies_to else "no reply headers",
-            )  # fmt: skip
+            if not await _new_mail(session, mailbox, item, raw, ctx):
+                log.info(
+                    "mailbox: skipped %s from %s: answers no message sent from a case "
+                    "(subject %r, %s)",
+                    item.id, item.sender, parsed.subject,
+                    "references unknown messages" if parsed.replies_to else "no reply headers",
+                )  # fmt: skip
             return
         _, created = await service.import_reply(
             session,
@@ -151,3 +155,33 @@ async def _read_one(
     except AppError as exc:  # e.g. no readable text, or not from the addressee
         await session.rollback()
         log.info("mailbox: left %s from %s alone: %s", item.id, item.sender, exc)
+
+
+async def _new_mail(
+    session: AsyncSession,
+    mailbox: GraphMailbox,
+    item: InboxItem,
+    raw: str | None,
+    ctx: JobContext,
+) -> bool:
+    """An email that answers no case message: a workflow may open a case from it. False:
+    none takes it (the caller logs why it was skipped)."""
+    takers = [take for wants, take in new_mail.HANDLERS if await wants(session, item.sender)]
+    if not takers:
+        return False
+    try:
+        raw = raw if raw is not None else await mailbox.mime(item.id)
+        parsed = parse_eml(raw)
+    except AppError as exc:
+        log.info("mailbox: left %s from %s alone: %s", item.id, item.sender, exc)
+        return True
+    for take in takers:
+        try:
+            if await take(session, parsed, raw, item.received_at, ctx.llm):
+                log.info("mailbox: %s from %s opened (or is) a case", item.id, item.sender)
+                return True
+        except AppError as exc:
+            await session.rollback()
+            log.info("mailbox: left %s from %s alone: %s", item.id, item.sender, exc)
+            return True
+    return False

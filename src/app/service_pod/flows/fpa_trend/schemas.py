@@ -60,6 +60,19 @@ class SetCommentaryPayload(BaseModel):
     highlights: list[Statement] = Field(min_length=1, max_length=12)
 
 
+class ReviewIssuePayload(BaseModel):
+    """A person settles a data issue: resolved (handled outside the source, e.g. explained or
+    corrected elsewhere) or dismissed (not a real problem). The reason is kept and shown."""
+
+    issue_key: str = Field(min_length=1, max_length=1500)
+    decision: Literal["resolved", "dismissed"]
+    reason: str = Field(min_length=10, max_length=1000)
+
+
+class IssueRef(BaseModel):
+    issue_key: str = Field(min_length=1, max_length=1500)
+
+
 class ConfirmMappingPayload(BaseModel):
     note: str | None = Field(default=None, max_length=1000)
 

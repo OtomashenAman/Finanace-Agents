@@ -464,6 +464,12 @@ async def _refresh_source(c: Ctx, p: BaseModel) -> tuple[str, bool]:
     return f"Moved to the source as of {fresh.as_of.isoformat()}", True
 
 
+def customer_name(case: PodCase) -> str | None:
+    """The customer a case is about (AR, bank recon), as its state names it."""
+    customer = (case.state or {}).get("customer")
+    return str(customer["name"]) if isinstance(customer, dict) and customer.get("name") else None
+
+
 @dataclass(frozen=True)
 class ActionSpec:
     payload: type[BaseModel]
@@ -857,6 +863,7 @@ async def review_queue(session: AsyncSession, access: PodAccess) -> list[ReviewQ
             case_reference=case.reference,
             workflow=case.workflow,
             case_title=case.title,
+            customer=customer_name(case),
         )
         for t, case in pairs
     ]

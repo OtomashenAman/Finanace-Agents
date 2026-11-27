@@ -60,6 +60,9 @@ from src.app.core.llm.factory import get_llm_provider  # noqa: E402
 from src.app.main import app  # noqa: E402
 
 TABLES = (
+    "ai_calls",
+    "pod_ap_holds",
+    "pod_ap_supplier_terms",
     "fpod_statements",
     "fpod_sales_invoice_lines",
     "fpod_sales_invoices",

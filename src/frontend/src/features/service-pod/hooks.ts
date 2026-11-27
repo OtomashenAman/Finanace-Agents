@@ -102,8 +102,21 @@ export function useDashboard() {
   return useQuery({ queryKey: [POD_TAG, "dashboard"], queryFn: podApi.dashboard, refetchInterval: 60_000 })
 }
 
+/** One customer through every agent */
+export function useCustomerTrail(entityId: string | undefined, customerId: string | undefined) {
+  return useQuery({
+    queryKey: [POD_TAG, "trail", entityId, customerId],
+    queryFn: () => podApi.customerTrail(entityId!, customerId!),
+    enabled: Boolean(entityId && customerId),
+  })
+}
+
 export function useFpaPeriods() {
   return useQuery({ queryKey: [POD_TAG, "fpa-periods"], queryFn: podApi.fpaPeriods })
+}
+
+export function useFpaBreakdown(args: { caseId: string; period: string }) {
+  return useQuery({ queryKey: [POD_TAG, "fpa-breakdown", args], queryFn: () => podApi.fpaBreakdown(args) })
 }
 
 export function useFpaDrill(args: { caseId: string; accountId: string; period: string } | null) {
@@ -178,3 +191,27 @@ export const useUploadArtifact = () => usePodMutation(podApi.uploadArtifact)
 export const useDecideArtifact = () => usePodMutation(podApi.decideArtifact)
 export const useProposeTask = () => usePodMutation(podApi.proposeTask)
 export const useTaskAction = () => usePodMutation(podApi.taskAction)
+
+// --- AP Payment Follow-ups ------------------------------------------------------------------
+
+export function useApInbox(includeClosed = false) {
+  return useQuery({ queryKey: [POD_TAG, "ap-inbox", includeClosed], queryFn: () => podApi.apInbox(includeClosed), refetchInterval: 60_000 })
+}
+
+export function useApTower(entityId?: string | null) {
+  return useQuery({ queryKey: [POD_TAG, "ap-tower", entityId ?? null], queryFn: () => podApi.apTower(entityId) })
+}
+
+export function useApTerms() {
+  return useQuery({ queryKey: [POD_TAG, "ap-terms"], queryFn: podApi.apTerms })
+}
+
+export function useApHolds() {
+  return useQuery({ queryKey: [POD_TAG, "ap-holds"], queryFn: podApi.apHolds })
+}
+
+export const useApIntake = () => usePodMutation(podApi.apIntake)
+export const useApSetTerms = () => usePodMutation(podApi.apSetTerms)
+export const useApDeleteTerms = () => usePodMutation(podApi.apDeleteTerms)
+export const useApPlaceHold = () => usePodMutation(podApi.apPlaceHold)
+export const useApReleaseHold = () => usePodMutation(podApi.apReleaseHold)

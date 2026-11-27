@@ -1,18 +1,31 @@
-"""AI (LLM) call monitoring for Finance Admins, computed from run_narratives on every request.
-
-Every narrative row is one model call: what was sent, what came back, tokens, latency and the
-guard's notes. Nothing here changes data.
+"""AI (LLM) call monitoring for Finance Admins, computed on every request from both places
+model calls are recorded: run_narratives (Agent Catalog: each one explains a run) and
+ai_calls (Service POD and Finance POD agents: reading replies and statements, drafting mail,
+commentary). Tokens, latency, failures and guard notes; nothing here changes data.
 """
 
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import Date, Select, case, cast, func, select
+from sqlalchemy import (
+    Date,
+    Select,
+    String,
+    Subquery,
+    cast,
+    func,
+    literal,
+    null,
+    select,
+    union_all,
+)
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.app.agent_catalog.models import Agent
-from src.app.agent_catalog.runs.models import AgentRun, NarrativeStatus, RunNarrative
+from src.app.agent_catalog.runs.models import AgentRun, RunNarrative
 from src.app.common.clock import utcnow
+from src.app.monitoring.models import AiCall
 from src.app.monitoring.schemas import (
     LlmBreakdown,
     LlmCall,
@@ -23,59 +36,128 @@ from src.app.monitoring.schemas import (
 )
 
 RECENT = 20
+FAILED = ("failed", "rejected")
+
+# ai_calls' purpose is its prompt version ("ar_reply/v2"): the part before "/" names it
+PURPOSES = {
+    "ap_query": "AP Follow-ups · reading candidate emails",
+    "ar_reply": "AR Collections · reading replies",
+    "bank_reply": "Bank Reconciliation · reading replies",
+    "bank_statement": "Bank statements · reading",
+    "pod_wording": "Service POD · email drafting",
+    "pod_email_assist": "Service POD · email assistant",
+    "fpa_commentary": "FP&A / Reporting · commentary",
+    "fpod_client_onboarding": "Finance POD · client onboarding",
+    "fpod_vendor_query": "Finance POD · vendor queries",
+    "fpod_coding": "Finance POD · invoice coding",
+    "fpod_draft": "Finance POD · drafting",
+    "fpod_invoice": "Finance POD · invoice capture",
+}
+
+
+def _purpose_label(key: str) -> str:
+    return PURPOSES.get(key, key.replace("_", " ").capitalize())
+
+
+def _calls() -> Subquery:
+    """Every model call, from both tables, in one shape."""
+    narratives = (
+        select(
+            RunNarrative.id.label("id"),
+            RunNarrative.created_at.label("created_at"),
+            cast(RunNarrative.status, String).label("status"),
+            RunNarrative.provider.label("provider"),
+            RunNarrative.model.label("model"),
+            RunNarrative.prompt_version.label("prompt_version"),
+            RunNarrative.input_tokens.label("input_tokens"),
+            RunNarrative.output_tokens.label("output_tokens"),
+            RunNarrative.cached_tokens.label("cached_tokens"),
+            RunNarrative.latency_ms.label("latency_ms"),
+            RunNarrative.guard_warnings.label("guard_warnings"),
+            RunNarrative.error.label("error"),
+            Agent.key.label("source_key"),
+            Agent.short_name.label("source_name"),
+            AgentRun.id.label("run_id"),
+            AgentRun.reference_sql().label("run_reference"),
+        )
+        .join(AgentRun, AgentRun.id == RunNarrative.run_id)
+        .join(Agent, Agent.id == AgentRun.agent_id)
+    )
+    purpose_key = func.split_part(AiCall.purpose, "/", 1)
+    pod = select(
+        AiCall.id,
+        AiCall.created_at,
+        cast(AiCall.status, String),
+        AiCall.provider,
+        AiCall.model,
+        AiCall.purpose,
+        AiCall.input_tokens,
+        AiCall.output_tokens,
+        AiCall.cached_tokens,
+        AiCall.latency_ms,
+        cast(literal("[]"), JSONB),
+        AiCall.error,
+        purpose_key,
+        purpose_key,
+        null(),
+        null(),
+    )
+    return union_all(narratives, pod).subquery("calls")
 
 
 def _ms(value: Any) -> int | None:
     return round(value) if value is not None else None
 
 
-def _aggregates() -> tuple[Any, ...]:
+def _aggregates(c: Subquery) -> tuple[Any, ...]:
     return (
         func.count(),
-        func.count().filter(RunNarrative.status == NarrativeStatus.FAILED),
-        func.coalesce(func.sum(RunNarrative.input_tokens), 0),
-        func.coalesce(func.sum(RunNarrative.output_tokens), 0),
-        func.avg(RunNarrative.latency_ms),
+        func.count().filter(c.c.status.in_(FAILED)),
+        func.coalesce(func.sum(c.c.input_tokens), 0),
+        func.coalesce(func.sum(c.c.output_tokens), 0),
+        func.avg(c.c.latency_ms),
     )
 
 
-def _calls(since: datetime) -> Select[RunNarrative, AgentRun, Agent]:
-    return (
-        select(RunNarrative, AgentRun, Agent)
-        .join(AgentRun, AgentRun.id == RunNarrative.run_id)
-        .join(Agent, Agent.id == AgentRun.agent_id)
-        .where(RunNarrative.created_at >= since)
-        .order_by(RunNarrative.created_at.desc())
-    )
-
-
-def _call_out(narrative: RunNarrative, run: AgentRun, agent: Agent) -> LlmCall:
+def _call_out(row: Any) -> LlmCall:
+    is_run = row.run_id is not None
     return LlmCall(
-        id=narrative.id,
-        created_at=narrative.created_at,
-        status=narrative.status,
-        provider=narrative.provider,
-        model=narrative.model,
-        prompt_version=narrative.prompt_version,
+        id=row.id,
+        created_at=row.created_at,
+        status=row.status,
+        provider=row.provider,
+        model=row.model,
+        prompt_version=row.prompt_version,
+        source=row.source_name if is_run else _purpose_label(row.source_key),
         run=LlmCallRun(
-            id=run.id, reference=run.reference, agent_key=agent.key, agent_name=agent.short_name
-        ),
-        input_tokens=narrative.input_tokens,
-        output_tokens=narrative.output_tokens,
-        latency_ms=narrative.latency_ms,
-        guard_warnings=narrative.guard_warnings,
-        error=narrative.error,
+            id=row.run_id,
+            reference=row.run_reference,
+            agent_key=row.source_key,
+            agent_name=row.source_name,
+        )
+        if is_run
+        else None,
+        input_tokens=row.input_tokens,
+        output_tokens=row.output_tokens,
+        latency_ms=row.latency_ms,
+        guard_warnings=list(row.guard_warnings or []),
+        error=row.error,
     )
+
+
+def _recent(c: Subquery, since: datetime) -> Select[Any]:
+    return select(c).where(c.c.created_at >= since).order_by(c.c.created_at.desc()).limit(RECENT)
 
 
 async def health_line(session: AsyncSession) -> str:
     """For the admin overview, e.g. "Guarded · 42 calls, 2% failed (7 days)"."""
+    c = _calls()
     since = utcnow() - timedelta(days=7)
     calls, failed = (
         await session.execute(
-            select(
-                func.count(), func.count().filter(RunNarrative.status == NarrativeStatus.FAILED)
-            ).where(RunNarrative.created_at >= since)
+            select(func.count(), func.count().filter(c.c.status.in_(FAILED))).where(
+                c.c.created_at >= since
+            )
         )
     ).one()
     if not calls:
@@ -84,21 +166,23 @@ async def health_line(session: AsyncSession) -> str:
 
 
 async def summary(session: AsyncSession, days: int) -> LlmSummary:
+    c = _calls()
     now = utcnow()
     today = now.astimezone(UTC).date()
     first_day = today - timedelta(days=days - 1)
     since = datetime.combine(first_day, datetime.min.time(), UTC)
-    in_window = RunNarrative.created_at >= since
-    p95 = func.percentile_cont(0.95).within_group(RunNarrative.latency_ms)
+    in_window = c.c.created_at >= since
+    p95 = func.percentile_cont(0.95).within_group(c.c.latency_ms)
+    warned = func.jsonb_array_length(c.c.guard_warnings) > 0
 
     row = (
         await session.execute(
             select(
-                *_aggregates(),
-                func.count().filter(RunNarrative.status == NarrativeStatus.OK),
-                func.count().filter(RunNarrative.status == NarrativeStatus.NOT_CONFIGURED),
-                func.count().filter(func.jsonb_array_length(RunNarrative.guard_warnings) > 0),
-                func.coalesce(func.sum(RunNarrative.cached_tokens), 0),
+                *_aggregates(c),
+                func.count().filter(c.c.status == "ok"),
+                func.count().filter(c.c.status == "not_configured"),
+                func.count().filter(warned),
+                func.coalesce(func.sum(c.c.cached_tokens), 0),
                 p95,
             ).where(in_window)
         )
@@ -111,7 +195,7 @@ async def summary(session: AsyncSession, days: int) -> LlmSummary:
         avg_latency,
         ok,
         not_configured,
-        warned,
+        flagged,
         cached,
         p95_ms,
     ) = row
@@ -121,7 +205,7 @@ async def summary(session: AsyncSession, days: int) -> LlmSummary:
         failed=failed,
         not_configured=not_configured,
         failure_rate=failed / calls if calls else 0.0,
-        with_guard_warnings=warned,
+        with_guard_warnings=flagged,
         input_tokens=tokens_in,
         output_tokens=tokens_out,
         cached_tokens=cached,
@@ -129,11 +213,11 @@ async def summary(session: AsyncSession, days: int) -> LlmSummary:
         p95_latency_ms=_ms(p95_ms),
     )
 
-    day = cast(func.timezone("UTC", RunNarrative.created_at), Date)
+    day = cast(func.timezone("UTC", c.c.created_at), Date)
     per_day = {
         d: (n, f, i, o, p)
         for d, n, f, i, o, _avg, p in await session.execute(
-            select(day, *_aggregates(), p95).where(in_window).group_by(day)
+            select(day, *_aggregates(c), p95).where(in_window).group_by(day)
         )
     }
     daily = []
@@ -155,36 +239,35 @@ async def summary(session: AsyncSession, days: int) -> LlmSummary:
             avg_latency_ms=_ms(a),
         )
         for model, provider, n, f, i, o, a in await session.execute(
-            select(RunNarrative.model, RunNarrative.provider, *_aggregates())
+            select(c.c.model, c.c.provider, *_aggregates(c))
             .where(in_window)
-            .group_by(RunNarrative.model, RunNarrative.provider)
+            .group_by(c.c.model, c.c.provider)
             .order_by(func.count().desc())
         )
     ]
+    is_run = c.c.run_id.is_not(None)
     by_agent = [
         LlmBreakdown(
             key=key,
-            label=name,
+            label=name if from_run else _purpose_label(key),
             calls=n,
             failed=f,
             input_tokens=i,
             output_tokens=o,
             avg_latency_ms=_ms(a),
         )
-        for key, name, n, f, i, o, a in await session.execute(
-            select(Agent.key, Agent.short_name, *_aggregates())
-            .select_from(RunNarrative)
-            .join(AgentRun, AgentRun.id == RunNarrative.run_id)
-            .join(Agent, Agent.id == AgentRun.agent_id)
+        for key, name, from_run, n, f, i, o, a in await session.execute(
+            select(c.c.source_key, c.c.source_name, is_run, *_aggregates(c))
             .where(in_window)
-            .group_by(Agent.key, Agent.short_name)
+            .group_by(c.c.source_key, c.c.source_name, is_run)
             .order_by(func.count().desc())
         )
     ]
 
-    problems = case((RunNarrative.status == NarrativeStatus.OK, 0), else_=1)
-    failures = await session.execute(_calls(since).where(problems == 1).limit(RECENT))
-    recent = await session.execute(_calls(since).limit(RECENT))
+    failures = await session.execute(
+        _recent(c, since).where(c.c.status.in_((*FAILED, "not_configured")))
+    )
+    recent = await session.execute(_recent(c, since))
     return LlmSummary(
         days=days,
         since=since,
@@ -192,6 +275,6 @@ async def summary(session: AsyncSession, days: int) -> LlmSummary:
         daily=daily,
         by_model=by_model,
         by_agent=by_agent,
-        recent_failures=[_call_out(n, run, agent) for n, run, agent in failures],
-        recent_calls=[_call_out(n, run, agent) for n, run, agent in recent],
+        recent_failures=[_call_out(r) for r in failures],
+        recent_calls=[_call_out(r) for r in recent],
     )
