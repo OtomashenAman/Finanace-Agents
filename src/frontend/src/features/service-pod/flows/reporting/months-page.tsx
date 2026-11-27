@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button"
 
 import type { ReportMonths } from "../../api"
 import { Card, DemoBadge, Empty, LoadError, Loading, Pill } from "../../components/bits"
-import { JourneyStrip } from "../../components/case-steps"
 import { snapshotKey, splitLatest } from "../../components/latest"
 import { WorkflowWorkspace } from "../../components/workspace"
 import { useCreateCase, useReportMonths } from "../../hooks"
@@ -13,7 +12,6 @@ import { CASE_STATUS } from "../../labels"
 import { attempt, selectClass } from "../../ui"
 import { monthLabel } from "../fpa-trend/meta"
 import { HOME_LABEL } from "./meta"
-import { REPORTING_STEPS } from "./steps"
 
 function StartPack({ source }: { source: ReportMonths["sources"][number] }) {
   const create = useCreateCase()
@@ -86,7 +84,6 @@ export function ReportMonthsPage() {
   const visible = allSnapshots ? (data?.sources ?? []) : groups.latest
   return (
     <WorkflowWorkspace workflow="reporting" homeLabel={HOME_LABEL}>
-      <JourneyStrip workflow="reporting" home={HOME_LABEL} steps={REPORTING_STEPS} />
       {isPending && <Loading what="the report months" />}
       {isError && <LoadError what="the report months" />}
       {data && data.sources.length === 0 && (

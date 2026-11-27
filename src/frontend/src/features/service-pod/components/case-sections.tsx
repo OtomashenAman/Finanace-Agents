@@ -23,7 +23,7 @@ export function ReviewTasks({ c }: { c: CaseDetail }) {
 
   return (
     <Card
-      title="Review tasks"
+      title="To review"
       hint="Unknown dates, disputes and missing documents are never assumed away: a person settles each one."
     >
       {c.review_tasks.length === 0 && <Empty>None raised.</Empty>}
@@ -75,7 +75,7 @@ export function ReviewTasks({ c }: { c: CaseDetail }) {
       </ul>
       {reason === null && !raising && (
         <Button size="sm" variant="ghost" className="mt-2 px-0 text-primary" onClick={() => setRaising(true)}>
-          + Raise a review task
+          + Add something to review
         </Button>
       )}
       {reason === null && raising && (
@@ -83,7 +83,7 @@ export function ReviewTasks({ c }: { c: CaseDetail }) {
           className="mt-3 grid gap-2 border-t pt-3 sm:grid-cols-[160px_160px_1fr]"
           onSubmit={(e) => {
             e.preventDefault()
-            void run("add_review_task", { kind, subject: subject || null, detail, blocking }, "Review task raised.").then(
+            void run("add_review_task", { kind, subject: subject || null, detail, blocking }, "Review item raised.").then(
               (r) => {
                 if (r) {
                   setDetail("")
@@ -202,7 +202,7 @@ export function OwnedActions({ c }: { c: CaseDetail }) {
   const allowed = c.allowed_actions.add_action === null
 
   return (
-    <Card title="Owned actions" hint="Follow-ups with a responsible person, a due date and a recorded outcome.">
+    <Card title="Follow-ups" hint="Follow-ups with a responsible person, a due date and a recorded outcome.">
       {c.owned_actions.length === 0 && <Empty>No actions.</Empty>}
       <ul className="divide-y">
         {c.owned_actions.map((a) => (

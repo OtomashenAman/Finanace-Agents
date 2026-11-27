@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button"
 
 import type { ArPortfolio } from "../../api"
 import { Card, Empty, LoadError, Loading, Pill } from "../../components/bits"
-import { JourneyStrip } from "../../components/case-steps"
 import { WorkflowWorkspace } from "../../components/workspace"
 import { useArPortfolio, useCompose, useCreateCase, useCreateDraft } from "../../hooks"
 import { CASE_STATUS, customerTrailPath } from "../../labels"
@@ -14,7 +13,6 @@ import { attempt } from "../../ui"
 import { fmt } from "../shared"
 import { Kpi, SourceLine, StackedBar, Toolbar } from "../shared-ui"
 import { HOME_LABEL, promiseLabel } from "./meta"
-import { AR_STEPS } from "./steps"
 
 type Customer = ArPortfolio["customers"][number]
 
@@ -104,7 +102,6 @@ export function ArPortfolioPage() {
 
   return (
     <WorkflowWorkspace workflow="ar_collections" homeLabel={HOME_LABEL}>
-      <JourneyStrip workflow="ar_collections" home={HOME_LABEL} steps={AR_STEPS} />
       {isPending && <Loading what="the portfolio" />}
       {isError && <LoadError what="the portfolio (you need a role in AR Collections)" />}
       {data && !data.snapshot && <Empty>No snapshot with customers and invoices yet. Import one on Sources.</Empty>}
@@ -117,7 +114,7 @@ export function ArPortfolioPage() {
             <Kpi label="Approved promises" value={fmt(data.approved_promises, data.currency)} />
             <Kpi label="Open exceptions" value={data.open_exceptions} />
           </div>
-          <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_260px]">
+          <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_260px]">
             <div className="space-y-6">
               <Card title="Customers with overdue invoices" hint="Every overdue invoice can be collected; over 30 days goes first.">
                 <Toolbar<Filter>

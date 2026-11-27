@@ -1,7 +1,7 @@
 import type { ApSituation, CaseDetail } from "../../api"
 import type { Tone } from "../../labels"
 
-export const HOME_LABEL = "Inbox & control tower"
+export const HOME_LABEL = "Overview"
 export const REPLY = "payment_status_reply"
 export const QUERY = "candidate_query"
 

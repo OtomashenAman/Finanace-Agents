@@ -1,139 +1,86 @@
 import { useState, type ReactNode } from "react"
-import { Link, useSearchParams } from "react-router"
+import { useSearchParams } from "react-router"
 import { ArrowRight, Check, CircleCheck, Hourglass } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
-import type { CaseDetail, WorkflowKey } from "../api"
-import { useCases, useWorkflows } from "../hooks"
-import { CASE_PHASE, formatDateTime, WORKFLOW_SLUG } from "../labels"
+import type { CaseDetail } from "../api"
+import { useWorkflows } from "../hooks"
+import { formatDateTime } from "../labels"
 import { useRunAction } from "../use-run-action"
 import type { FlowStep, NextAction } from "../flows/types"
 import { CaseAudit, CaseData, PostingTasks } from "./case-extras"
 import { Artifacts } from "./case-messages"
-import { Pill } from "./bits"
 import { OwnedActions } from "./case-sections"
 
-function Num({ n, on }: { n: number; on: boolean }) {
+/** Before approving / completing: the reasons, folded under one line. */
+function Reasons({ title, items }: { title: string; items: string[] }) {
+  if (!items.length) return null
   return (
-    <span className={cn("flex size-5 items-center justify-center rounded-full text-xs", on ? "bg-primary text-primary-foreground" : "bg-secondary")}>
-      {n}
-    </span>
+    <details className="group mt-2 text-xs">
+      <summary className="cursor-pointer text-amber-800 marker:text-amber-700 hover:underline dark:text-amber-300">
+        {items.length} thing{items.length > 1 ? "s" : ""} {title}
+      </summary>
+      <ul className="mt-1.5 list-disc space-y-0.5 pl-5 text-muted-foreground">
+        {items.map((b) => (
+          <li key={b}>{b}</li>
+        ))}
+      </ul>
+    </details>
   )
 }
 
-const stepClass = (on: boolean) =>
-  cn(
-    "flex items-center gap-2 border-b-2 px-3 py-2.5 text-sm font-medium whitespace-nowrap transition-colors",
-    on ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground",
-  )
-
-/** The workflow's journey on its home screen: step 1 here; each later step counts the open
- *  cases waiting on it and opens them (one case: straight onto that step). */
-export function JourneyStrip({ workflow, home, steps }: { workflow: WorkflowKey; home: string; steps: Pick<FlowStep, "key" | "label">[] }) {
-  const { data: cases = [] } = useCases({ workflow })
-  const slug = WORKFLOW_SLUG[workflow]
-  return (
-    <nav aria-label="Workflow steps" className="mb-5 flex overflow-x-auto border-b">
-      <span className={stepClass(true)} aria-current="step">
-        <Num n={1} on />
-        {home}
-      </span>
-      {steps.map((s, i) => {
-        const waiting = cases.filter((c) => c.stage === s.key)
-        const body = (
-          <>
-            <Num n={i + 2} on={false} />
-            {s.label}
-            <span className={cn("rounded-full px-1.5 text-xs", waiting.length ? "bg-amber-100 text-amber-900" : "bg-secondary")}>{waiting.length}</span>
-          </>
-        )
-        if (waiting.length === 0)
-          return (
-            <span key={s.key} className={cn(stepClass(false), "cursor-default opacity-60 hover:text-muted-foreground")} title="No open case is on this step">
-              {body}
-            </span>
-          )
-        const to = waiting.length === 1 ? `/pod/cases/${waiting[0]!.id}?step=${s.key}` : `/pod/cases?workflow=${slug}&stage=${s.key}`
-        return (
-          <Link key={s.key} to={to} className={stepClass(false)} title={waiting.map((c) => `${c.reference} ${c.title}`).join(", ")}>
-            {body}
-          </Link>
-        )
-      })}
-    </nav>
-  )
-}
-
-/** Where the case stands and the one thing to do now; approving and completing happen here. */
+/** The one thing to do now, with its button; approving and completing happen here. */
 function NextCard({ c, next, onGo }: { c: CaseDetail; next: NextAction; onGo: (step: string) => void }) {
   const { run, pending } = useRunAction(c)
   const { data: workflows } = useWorkflows()
   const signoff = c.next_signoff ?? workflows?.find((w) => w.key === c.workflow)?.signoff_as ?? "Finance Admin"
   const a = c.allowed_actions
-  const [label, tone] = CASE_PHASE[next.phase]
   const Icon = next.kind === "done" ? CircleCheck : next.kind === "wait" ? Hourglass : ArrowRight
   const canApprove = c.status === "draft" && a.approve === null
   const canComplete = c.status === "approved" && a.complete === null
   return (
-    <section aria-label="What's next" className={cn("rounded-lg border p-4 shadow-2xs transition-shadow", next.kind === "do" ? "border-primary/50 bg-primary/5 dark:bg-primary/10" : "border-border/70 bg-card")}>
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">What&apos;s next</span>
-            <Pill label={label} tone={tone} />
-          </div>
-          <p className="flex items-start gap-2 text-sm">
-            <Icon className={cn("mt-0.5 size-4 shrink-0", next.kind === "do" ? "text-primary" : "text-muted-foreground")} aria-hidden />
+    <section
+      aria-label="Next step"
+      className={cn(
+        "rounded-xl border px-4 py-3",
+        next.kind === "do" ? "border-primary/40 bg-primary/5 dark:bg-primary/10" : "border-border/80 bg-card",
+      )}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="flex min-w-0 flex-1 items-start gap-2 text-sm">
+          <Icon className={cn("mt-0.5 size-4 shrink-0", next.kind === "do" ? "text-primary" : "text-muted-foreground")} aria-hidden />
+          <span>
+            <span className="mr-1.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Next</span>
             <span className="font-medium text-foreground">{next.text}</span>
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {canApprove ? (
-            <Button size="sm" className="shadow-xs font-semibold px-4" disabled={pending} onClick={() => void run("approve", {}, signoff === "Finance Admin" ? "Case approved." : `Signed off as ${signoff}.`)}>
-              {signoff === "Finance Admin" ? "Approve case" : `Sign off as ${signoff}`}
+          </span>
+        </p>
+        {canApprove ? (
+          <Button size="sm" disabled={pending} onClick={() => void run("approve", {}, signoff === "Finance Admin" ? "Case approved." : `Signed off as ${signoff}.`)}>
+            {signoff === "Finance Admin" ? "Approve case" : `Sign off as ${signoff}`}
+          </Button>
+        ) : canComplete ? (
+          <Button size="sm" disabled={pending} onClick={() => void run("complete", {}, "Case completed.")}>
+            Complete case
+          </Button>
+        ) : (
+          next.step &&
+          next.kind === "do" && (
+            <Button size="sm" variant="outline" onClick={() => onGo(next.step!)}>
+              Open step <ArrowRight className="size-3.5" />
             </Button>
-          ) : canComplete ? (
-            <Button size="sm" className="shadow-xs font-semibold px-4" disabled={pending} onClick={() => void run("complete", {}, "Case completed.")}>
-              Complete case
-            </Button>
-          ) : (
-            next.step &&
-            next.kind === "do" && (
-              <Button size="sm" className="shadow-xs font-medium" onClick={() => onGo(next.step!)}>
-                Go to step <ArrowRight className="size-3.5" />
-              </Button>
-            )
-          )}
-        </div>
+          )
+        )}
       </div>
-      {c.status === "draft" && !canApprove && c.blockers.length > 0 && (
-        <div className="mt-3 rounded-md border border-amber-200 bg-amber-50/70 p-2.5 text-xs dark:border-amber-900/60 dark:bg-amber-950/30">
-          <p className="mb-1 font-semibold text-amber-900 dark:text-amber-200">Before approval:</p>
-          <ul className="list-disc space-y-0.5 pl-4 text-amber-800/90 dark:text-amber-300/80">
-            {c.blockers.map((b) => (
-              <li key={b}>{b}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {c.status === "approved" && !canComplete && c.completion_blockers.length > 0 && (
-        <div className="mt-3 rounded-md border border-amber-200 bg-amber-50/70 p-2.5 text-xs dark:border-amber-900/60 dark:bg-amber-950/30">
-          <p className="mb-1 font-semibold text-amber-900 dark:text-amber-200">Before completion:</p>
-          <ul className="list-disc space-y-0.5 pl-4 text-amber-800/90 dark:text-amber-300/80">
-            {c.completion_blockers.map((b) => (
-              <li key={b}>{b}</li>
-            ))}
-          </ul>
-        </div>
-      )}
+      {c.status === "draft" && !canApprove && <Reasons title="before you can approve" items={c.blockers} />}
+      {c.status === "approved" && !canComplete && <Reasons title="before you can complete" items={c.completion_blockers} />}
       {c.approvals.length > 0 && (
-        <ul className="mt-2.5 space-y-1 border-t border-border/50 pt-2 text-xs text-muted-foreground">
+        <ul className="mt-2 space-y-0.5 text-xs text-muted-foreground">
           {c.approvals.map((ap) => (
-            <li key={ap.id} className={ap.valid ? "" : "text-muted-foreground line-through"}>
+            <li key={ap.id} className={ap.valid ? "" : "line-through"}>
               {ap.capacity === "Finance Admin" ? "Approved" : `Signed off as ${ap.capacity}`} by {ap.user.name} · {formatDateTime(ap.created_at)}
-              {!ap.valid && " (content changed since)"}
+              {!ap.valid && " (changed since)"}
             </li>
           ))}
         </ul>
@@ -177,11 +124,9 @@ export function CaseSteps({
 
   return (
     <div className="space-y-4">
-      {/* 1. TOP PROMINENT ACTION BANNER - Always visible without scrolling */}
       <NextCard c={c} next={next} onGo={go} />
 
-      {/* 2. INTERACTIVE STEPPER TABS */}
-      <div className="flex items-center gap-1.5 overflow-x-auto rounded-lg border border-border/70 bg-card p-1.5 shadow-2xs">
+      <nav aria-label="Steps" className="flex overflow-x-auto border-b">
         {steps.map((s, i) => {
           const state = stateOf(i)
           const isSelected = s.key === activeKey
@@ -191,71 +136,39 @@ export function CaseSteps({
               key={s.key}
               type="button"
               onClick={() => go(s.key)}
+              aria-current={isSelected ? "step" : undefined}
               className={cn(
-                "flex items-center gap-2 rounded-md px-3.5 py-2 text-xs font-medium transition-all shrink-0 cursor-pointer",
-                isSelected
-                  ? "bg-primary text-primary-foreground shadow-xs font-semibold"
-                  : state === "done"
-                    ? "bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                "-mb-px flex shrink-0 items-center gap-2 border-b-2 px-3.5 py-2.5 text-sm font-medium whitespace-nowrap transition-colors",
+                isSelected ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground",
               )}
             >
               <span
                 className={cn(
-                  "flex size-4.5 items-center justify-center rounded-full text-[10px] font-bold",
-                  isSelected
-                    ? "bg-primary-foreground/20 text-primary-foreground"
-                    : state === "done"
-                      ? "bg-emerald-200 text-emerald-900 dark:bg-emerald-800 dark:text-emerald-100"
-                      : "bg-muted text-muted-foreground",
+                  "flex size-5 items-center justify-center rounded-full text-[11px] font-semibold",
+                  state === "done" ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200" : isSelected ? "bg-primary text-primary-foreground" : "bg-muted",
                 )}
               >
-                {state === "done" ? <Check className="size-2.5" /> : i + 1}
+                {state === "done" ? <Check className="size-3" aria-label="done" /> : i + 1}
               </span>
-              <span>{s.label}</span>
-              {badge > 0 && (
-                <span
-                  className={cn(
-                    "rounded-full px-1.5 py-0.2 text-[10px] font-bold",
-                    isSelected ? "bg-primary-foreground/30 text-primary-foreground" : "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200",
-                  )}
-                >
-                  {badge}
-                </span>
-              )}
+              {s.label}
+              {badge > 0 && <span className="rounded-full bg-amber-100 px-1.5 text-[11px] font-semibold text-amber-900 dark:bg-amber-950 dark:text-amber-200">{badge}</span>}
             </button>
           )
         })}
-      </div>
+      </nav>
 
-      {/* 3. ACTIVE STEP WORKSPACE - Only renders the active step, zero clutter! */}
       <div className="space-y-4">
         <section aria-label={activeStep.label} className="space-y-4">
           <activeStep.Body c={c} />
         </section>
 
-        {/* Step navigation buttons (Prev / Next) */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-3">
-          {activeStepIdx > 0 ? (
-            <Button size="sm" variant="outline" onClick={() => go(steps[activeStepIdx - 1]!.key)}>
-              ← Previous: {steps[activeStepIdx - 1]!.label}
-            </Button>
-          ) : <div />}
-          {activeStepIdx < steps.length - 1 && (
-            <Button size="sm" variant="outline" onClick={() => go(steps[activeStepIdx + 1]!.key)}>
-              Next: {steps[activeStepIdx + 1]!.label} →
-            </Button>
-          )}
-        </div>
-
         {/* Optional Aside Content (e.g. Related Cases) */}
         {aside && <div className="pt-2">{aside}</div>}
 
         {/* 4. COLLAPSIBLE TECHNICAL DETAILS & AUDIT */}
-        <details className="group rounded-lg border border-border/70 bg-card shadow-2xs">
-          <summary className="cursor-pointer px-4 py-2.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors flex items-center justify-between">
-            <span>Documents, actions and audit details</span>
-            <span className="text-[11px] text-muted-foreground/70">Click to expand</span>
+        <details className="group rounded-xl border border-border/80 bg-card">
+          <summary className="flex cursor-pointer items-center justify-between px-4 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground">
+            <span>More: documents, follow-ups and history</span>
           </summary>
           <div className="space-y-4 border-t border-border/60 p-4">
             <Artifacts c={c} />

@@ -33,7 +33,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-/** The requested document: upload it, approve it, and the matching review task then settles
+/** The requested document: upload it, approve it, and the matching review item then settles
  *  itself. */
 function DocumentButton({ c, task }: { c: CaseDetail; task: ReviewTask }) {
   const upload = useUploadArtifact()
@@ -184,7 +184,7 @@ export function ArReplyReview({ c, m }: { c: CaseDetail; m: Message }) {
                 <li key={i}>
                   <strong>{t.invoice_number}</strong> {money(t.amount, state.currency)} ·{" "}
                   {made?.expected_date ?? t.date ?? <span className="text-amber-800">no date</span>}
-                  {!made && <span className="text-amber-800"> · not used (see review tasks)</span>}
+                  {!made && <span className="text-amber-800"> · not used (see review items)</span>}
                   <span className="block text-muted-foreground italic">“{t.quote}”</span>
                 </li>
               )

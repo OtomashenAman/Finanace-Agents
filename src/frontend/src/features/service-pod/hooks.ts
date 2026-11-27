@@ -65,7 +65,7 @@ export function useTasks(status?: TaskStatus | null) {
 const EMAIL_TO_ACT: MessageStatus[] = ["draft", "send_failed", "send_unknown"]
 const POSTING_TO_ACT: TaskStatus[] = ["proposed", "recorded_unverified"]
 
-/** Everything waiting on the Finance Admin: open review tasks, emails to send or settle, and
+/** Everything waiting on the Finance Admin: open review items, emails to send or settle, and
  *  QuickBooks postings to record or verify. */
 export function useMyQueue() {
   const reviews = useReviewQueue()
@@ -73,7 +73,7 @@ export function useMyQueue() {
   const tasks = useTasks(null)
   const dashboard = useDashboard()
   // Sign-offs, sending email and QuickBooks postings are the Finance Admin's: a preparer's
-  // queue holds only the review tasks they can settle
+  // queue holds only the review items they can settle
   const admin = useIsPodAdmin()
   // Cases whose work is done and wait only for the sign-off (dashboard phase "ready")
   const signoffs = admin ? (dashboard.data?.open ?? []).filter((c) => c.phase === "ready") : []

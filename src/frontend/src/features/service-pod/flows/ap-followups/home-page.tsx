@@ -9,7 +9,6 @@ import { cn } from "@/lib/utils"
 
 import type { ApInboxItem, ApTower, ApTowerRow } from "../../api"
 import { Card, Empty, LoadError, Loading, Pill } from "../../components/bits"
-import { JourneyStrip } from "../../components/case-steps"
 import { WorkflowWorkspace } from "../../components/workspace"
 import {
   useApDeleteTerms,
@@ -27,7 +26,6 @@ import { formatDateTime } from "../../labels"
 import { attempt } from "../../ui"
 import { Kpi, Toolbar } from "../shared-ui"
 import { day, dueIn, HOME_LABEL, money, SITUATION } from "./meta"
-import { AP_STEPS } from "./steps"
 
 type Tab = "inbox" | "tower" | "terms"
 const TABS: [Tab, string][] = [
@@ -42,7 +40,6 @@ export function ApHomePage() {
   const [tab, setTab] = useState<Tab>("inbox")
   return (
     <WorkflowWorkspace workflow="ap_followups" homeLabel={HOME_LABEL}>
-      <JourneyStrip workflow="ap_followups" home={HOME_LABEL} steps={AP_STEPS} />
       <div className="mb-4 flex flex-wrap gap-1.5" role="tablist" aria-label="AP views">
         {TABS.map(([key, label]) => (
           <button

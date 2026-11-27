@@ -74,7 +74,7 @@ const STATUS_FILTER: Record<StatusFilter, { label: string; match: (c: CaseSummar
 const chip = (on: boolean) =>
   `rounded-full border px-3 py-1 text-xs font-medium transition-colors ${on ? "border-primary bg-primary/10 text-primary" : "bg-card text-muted-foreground hover:text-foreground"}`
 
-/** Where an open case stands, from its step and open review tasks (the case page says more). */
+/** Where an open case stands, from its step and open review items (the case page says more). */
 function whereItStands(c: CaseSummary): [string, Parameters<typeof Pill>[0]["tone"]] {
   if (c.status !== "draft") return CASE_STATUS[c.status]
   // The step says where the work is; open tasks may be non-blocking questions (shown beside)
@@ -237,11 +237,10 @@ export function CasesPage() {
     (cases.data ?? []).filter((c) => (!key || c.workflow === key) && STATUS_FILTER[status].match(c)).length
 
   return (
-    <PodPage title="Cases" subtitle="Cases categorized by workflow. Track progress, steps, and required sign-offs.">
+    <PodPage title="Cases" subtitle="Every case across the workflows, and where each one stands.">
       <div className="space-y-6">
         <Card
-          title="Cases Directory"
-          hint="Categorized by workflow. Filter by category or search across all workflows."
+          title="All cases"
           actions={<StartCase workflows={workflows.filter((w) => FLOW_UI[w.key])} />}
         >
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">

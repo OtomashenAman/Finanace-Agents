@@ -370,13 +370,13 @@ export function SourcesPage() {
 
   return (
     <PodPage
-      title="Snapshots"
-      subtitle="Read-only copies of the books that cases work on. Imported data is never changed; a refresh is a new snapshot."
+      title="QuickBooks data"
+      subtitle="Read-only copies of the books the cases work on. Nothing here ever changes QuickBooks."
     >
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <Card
-          title="Snapshots"
-          hint="The latest snapshot of each company; earlier ones fold underneath. Missing collections stay missing: workflows that need them refuse the snapshot."
+          title="Books"
+          hint="The latest copy of each company's books; earlier copies fold underneath. Data a copy doesn't have stays missing: workflows that need it won't start on that copy."
           actions={
             <label className="flex items-center gap-2 text-xs">
               <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />

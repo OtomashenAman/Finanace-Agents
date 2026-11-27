@@ -1,5 +1,5 @@
-import type { ReactNode } from "react"
-import { FlaskConical, LoaderCircle, Sparkles } from "lucide-react"
+import { useId, useState, type ReactNode } from "react"
+import { FlaskConical, Info, LoaderCircle, Sparkles } from "lucide-react"
 
 import { Alert } from "@/components/ui/alert"
 import { Button, type ButtonProps } from "@/components/ui/button"
@@ -133,11 +133,11 @@ export function AiCard({
     >
       <div className="mb-3 flex flex-wrap items-start justify-between gap-2 border-b border-border/60 pb-2.5">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <h2 className="text-sm font-semibold tracking-tight text-foreground">{title}</h2>
-            {badge ?? <AiBadge label="Autonomous" />}
+            {badge ?? <AiBadge label="AI" />}
+            {hint && <HintToggle hint={hint} />}
           </div>
-          {hint && <p className="mt-0.5 text-xs text-muted-foreground leading-normal">{hint}</p>}
         </div>
         {actions}
       </div>
@@ -160,17 +160,11 @@ export function Card({
   className?: string
 }) {
   return (
-    <section
-      className={cn(
-        "rounded-xl border border-border/80 bg-card p-4 shadow-[0_1px_3px_rgba(15,33,66,0.04),0_8px_24px_-12px_rgba(15,33,66,0.08)] transition-shadow duration-200",
-        className,
-      )}
-      aria-label={title}
-    >
-      <div className="mb-3 flex flex-wrap items-start justify-between gap-2 border-b border-border/70 pb-2.5">
-        <div>
-          <h2 className="text-sm font-bold tracking-tight text-brand-navy dark:text-foreground">{title}</h2>
-          {hint && <p className="mt-0.5 max-w-3xl text-xs leading-normal text-muted-foreground">{hint}</p>}
+    <section className={cn("rounded-xl border border-border/80 bg-card p-4 shadow-2xs", className)} aria-label={title}>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-1">
+          <h2 className="text-sm font-semibold tracking-tight text-brand-navy dark:text-foreground">{title}</h2>
+          {hint && <HintToggle hint={hint} />}
         </div>
         {actions}
       </div>
@@ -192,14 +186,39 @@ export function LoadError({ what }: { what: string }) {
   return <Alert>Couldn't load {what}. Refresh the page to try again.</Alert>
 }
 
+/** Nothing to show: one quiet line (an icon only when the caller gives one). */
 export function Empty({ children, icon }: { children: ReactNode; icon?: ReactNode }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border/80 bg-muted/20 py-8 px-4 text-center">
-      <div className="flex size-10 items-center justify-center rounded-full bg-muted/60 text-muted-foreground mb-2 shadow-2xs">
-        {icon ?? <Sparkles className="size-5 text-violet-500/70" />}
-      </div>
-      <p className="text-sm font-medium text-muted-foreground max-w-sm">{children}</p>
-    </div>
+    <p className="flex items-center gap-2 py-3 text-sm text-muted-foreground">
+      {icon && <span className="text-muted-foreground/70 [&_svg]:size-4">{icon}</span>}
+      <span>{children}</span>
+    </p>
+  )
+}
+
+/** A card's explanation, folded behind an (i): the screen shows what matters, the why is a
+ *  click away. */
+export function HintToggle({ hint }: { hint: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  const id = useId()
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        aria-controls={id}
+        aria-label={open ? "Hide explanation" : "What is this?"}
+        className="rounded-full p-0.5 text-muted-foreground/70 hover:text-foreground"
+      >
+        <Info className="size-3.5" aria-hidden />
+      </button>
+      {open && (
+        <p id={id} className="basis-full text-xs leading-normal text-muted-foreground">
+          {hint}
+        </p>
+      )}
+    </>
   )
 }
 

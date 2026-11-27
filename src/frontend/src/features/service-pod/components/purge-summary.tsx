@@ -10,7 +10,7 @@ export function PurgeSummary({ preview }: { preview: PurgePreview }) {
     ["messages", preview.messages],
     ["documents", preview.documents],
     ["posting tasks", preview.posting_tasks],
-    ["review tasks", preview.review_tasks],
+    ["review items", preview.review_tasks],
     ["payment commitments", preview.commitments],
     ["approvals", preview.approvals],
   ]

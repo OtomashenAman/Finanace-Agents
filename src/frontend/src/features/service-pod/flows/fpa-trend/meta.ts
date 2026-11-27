@@ -143,15 +143,15 @@ export function signed(v: Amount, currency: string): string {
   return `${n > 0 ? "+" : n < 0 ? "−" : ""}${currency} ${abs}`
 }
 
-/** "+12.5%", or "undefined" for a zero baseline */
+/** "+12.5%", or "n/a" for a zero baseline (never divided by zero) */
 export function pct(v: Amount | null, digits = 1): string {
-  if (v === null) return "undefined"
+  if (v === null) return "n/a"
   const n = Number(v)
   return `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n).toFixed(digits)}%`
 }
 
 export function marginLabel(v: Amount | null): string {
-  return v === null ? "undefined" : `${Number(v).toFixed(1)}%`
+  return v === null ? "n/a" : `${Number(v).toFixed(1)}%`
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]

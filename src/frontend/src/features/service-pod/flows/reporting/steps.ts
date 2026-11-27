@@ -55,7 +55,7 @@ export function reportingNextAction(c: CaseDetail): NextAction {
   const refresh = c.blockers.find((b) => b.includes("refresh")) ?? c.completion_blockers.find((b) => b.includes("refresh"))
   if (refresh) return { text: refresh, step: "controller", kind: "do", phase: "review" }
   const open = c.review_tasks.filter((t) => t.status === "open" && t.blocking).length
-  if (open) return { text: `Settle ${open} open review task${open > 1 ? "s" : ""}`, step: "controller", kind: "do", phase: "review" }
+  if (open) return { text: `Settle ${open} open review item${open > 1 ? "s" : ""}`, step: "controller", kind: "do", phase: "review" }
   if (c.status === "draft" && c.allowed_actions.approve === null) {
     return controllerSigned(c)
       ? { text: "The Controller has signed off: approve the same content as the CFO", step: "cfo", kind: "do", phase: "ready" }

@@ -75,7 +75,7 @@ const NAV: NavGroup[] = [
         badge: "queue",
       },
       {
-        label: "Snapshots",
+        label: "QuickBooks data",
         icon: FileStack,
         to: "/pod/sources",
         area: "service_pod",
@@ -105,24 +105,13 @@ const NAV: NavGroup[] = [
 ]
 
 function Brand() {
-  const { data: user } = useCurrentUser()
-  const count = user?.pod_workflows?.length ?? 0
   return (
     <div>
       <div className="flex items-center gap-2">
         <span className="text-xl font-extrabold tracking-wider text-sky-400">◈</span>
         <span className="text-lg font-bold tracking-wider text-white">FINANCE AI</span>
       </div>
-      <p className="mt-0.5 text-xs font-medium tracking-wide text-brand-ice/80">Autonomous Command Center</p>
-      {count > 0 && (
-        <div className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-950/40 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300">
-          <span className="relative flex size-2">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-            <span className="relative inline-flex size-2 rounded-full bg-emerald-500" />
-          </span>
-          {count} Workflow{count === 1 ? "" : "s"} Active
-        </div>
-      )}
+      <p className="mt-0.5 text-xs font-medium tracking-wide text-brand-ice/80">Finance operations</p>
     </div>
   )
 }

@@ -54,7 +54,7 @@ export function fpaNextAction(c: CaseDetail): NextAction {
   const refresh = c.blockers.find((b) => b.includes("refresh")) ?? c.completion_blockers.find((b) => b.includes("refresh"))
   if (refresh) return { text: refresh, step: "signoff", kind: "do", phase: "review" }
   const open = c.review_tasks.filter((t) => t.status === "open" && t.blocking).length
-  if (open) return { text: `Settle ${open} open review task${open > 1 ? "s" : ""}`, step: "signoff", kind: "do", phase: "review" }
+  if (open) return { text: `Settle ${open} open review item${open > 1 ? "s" : ""}`, step: "signoff", kind: "do", phase: "review" }
   if (c.status === "approved") {
     const pending = (s.corrections ?? []).find(
       (x) => x.status === "proposed" && !c.posting_tasks.some((t) => t.reference === `${c.reference}-${x.id}`),

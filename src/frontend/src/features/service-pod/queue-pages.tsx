@@ -74,7 +74,7 @@ function EmailLog() {
   )
 }
 
-/** One list of what waits on you: review tasks, emails to send, QuickBooks postings. */
+/** One list of what waits on you: review items, emails to send, QuickBooks postings. */
 export function MyQueuePage() {
   const [params, setParams] = useSearchParams()
   const type = (params.get("type") as QueueType | null) ?? "all"
@@ -87,7 +87,7 @@ export function MyQueuePage() {
   const tabs: [QueueType, string, number | null][] = [
     ["all", "Everything", q.count],
     ["signoff", "Sign-offs", q.signoffs.length],
-    ["review", "Review tasks", q.reviews.length],
+    ["review", "Review items", q.reviews.length],
     ["email", "Emails to send", q.emails.length],
     ["posting", "QuickBooks postings", q.postings.length],
     ["log", "Email log", null],
@@ -95,7 +95,7 @@ export function MyQueuePage() {
 
   return (
     <PodPage title="My Queue" subtitle="Everything waiting on you, across all cases.">
-      <Card title="My Queue" hint="Settle review tasks, send the emails, and post in QuickBooks by hand: each item opens where it's done.">
+      <Card title="Waiting on you" hint="Items to review, emails to send, and postings to make in QuickBooks: each opens where it's done.">
         <div className="mb-4 flex flex-wrap gap-1.5" role="group" aria-label="Show">
           {tabs.map(([key, label, n]) => (
             <button key={key} type="button" className={chip(type === key)} onClick={() => setParams(key === "all" ? {} : { type: key }, { replace: true })}>

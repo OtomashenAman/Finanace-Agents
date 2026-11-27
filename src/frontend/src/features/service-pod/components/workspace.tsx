@@ -1,6 +1,5 @@
 import type { ReactNode } from "react"
-import { Link, NavLink } from "react-router"
-import { ChevronRight } from "lucide-react"
+import { NavLink } from "react-router"
 
 import { cn } from "@/lib/utils"
 
@@ -18,36 +17,26 @@ interface WorkflowWorkspaceProps {
 
 const subTab = ({ isActive }: { isActive: boolean }) =>
   cn(
-    "rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
-    isActive ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-secondary hover:text-foreground",
+    "-mb-px border-b-2 px-3.5 py-2.5 text-sm font-medium transition-colors",
+    isActive ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground",
   )
 
-/** One workflow's workspace: Workflows › name, and its own screens (home, cases). */
 export function WorkflowWorkspace({ workflow, homeLabel, children }: WorkflowWorkspaceProps) {
   const { data: workflows } = useWorkflows()
   const spec = workflows?.find((w) => w.key === workflow)
   const slug = WORKFLOW_SLUG[workflow]
   return (
     <PodPage title={spec?.name ?? WORKFLOW_SHORT[workflow]} subtitle={spec?.description}>
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <p className="flex items-center gap-1 text-sm">
-          <Link to="/pod" className="text-muted-foreground hover:text-foreground">
-            Dashboard
-          </Link>
-          <ChevronRight className="size-3.5 text-muted-foreground" aria-hidden />
-          <span className="font-semibold text-brand-navy">{spec?.name ?? WORKFLOW_SHORT[workflow]}</span>
-        </p>
-        <nav aria-label={`${spec?.name ?? WORKFLOW_SHORT[workflow]} screens`} className="flex gap-1.5">
-          {homeLabel && (
-            <NavLink to={`/pod/${slug}`} end className={subTab}>
-              {homeLabel}
-            </NavLink>
-          )}
-          <NavLink to={`/pod/${slug}/cases`} className={subTab}>
-            Cases
+      <nav aria-label={`${spec?.name ?? WORKFLOW_SHORT[workflow]} screens`} className="mb-5 flex gap-1 border-b">
+        {homeLabel && (
+          <NavLink to={`/pod/${slug}`} end className={subTab}>
+            {homeLabel}
           </NavLink>
-        </nav>
-      </div>
+        )}
+        <NavLink to={`/pod/${slug}/cases`} className={subTab}>
+          Cases
+        </NavLink>
+      </nav>
       {children}
     </PodPage>
   )

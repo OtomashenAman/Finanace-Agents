@@ -24,7 +24,7 @@ export const AR_STEPS: FlowStep[] = [
       if (!replies.length) return "No reply yet."
       const last = replies[replies.length - 1]!
       const open = c.review_tasks.filter((t) => t.status === "open").length
-      return `${replies.length} repl${replies.length > 1 ? "ies" : "y"}, last ${formatDateTime(last.received_at ?? last.created_at)}${open ? ` · ${open} open review task${open > 1 ? "s" : ""}` : " · all settled"}`
+      return `${replies.length} repl${replies.length > 1 ? "ies" : "y"}, last ${formatDateTime(last.received_at ?? last.created_at)}${open ? ` · ${open} open review item${open > 1 ? "s" : ""}` : " · all settled"}`
     },
     Body: CustomerReply,
   },
@@ -60,7 +60,7 @@ export function arNextAction(c: CaseDetail): NextAction {
   const open = c.review_tasks.filter((t) => t.status === "open")
   if (open.length)
     return {
-      text: `Settle ${open.length} open review task${open.length > 1 ? "s" : ""}: dates only from the customer, documents once approved`,
+      text: `Settle ${open.length} open review item${open.length > 1 ? "s" : ""}: dates only from the customer, documents once approved`,
       step: "reply",
       kind: "do",
       phase: "review",

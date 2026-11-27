@@ -59,7 +59,7 @@ export function bankNextAction(c: CaseDetail): NextAction {
     return { text: "Record the customer's allocation from their reply", step: "allocation", kind: "do", phase: "review" }
   const open = c.review_tasks.filter((t) => t.status === "open").length
   if (open)
-    return { text: `Settle ${open} open review task${open > 1 ? "s" : ""}`, step: "allocation", kind: "do", phase: "review" }
+    return { text: `Settle ${open} open review item${open > 1 ? "s" : ""}`, step: "allocation", kind: "do", phase: "review" }
   if (c.status === "draft") return caseNext(c, "allocation")
   const task = c.posting_tasks.find((t) => t.kind === "receive_payment")
   if (!task) return { text: "Queue the manual QuickBooks posting", step: "posting", kind: "do", phase: "posting" }

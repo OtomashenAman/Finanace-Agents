@@ -24,11 +24,9 @@ export function RefreshSource({ c }: { c: CaseDetail }) {
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-1.5 text-xs text-amber-900">
       <RefreshCw className="size-3.5" aria-hidden />
-      <span>
-        Newer books available (as of {latest!.as_of}). Moving the case recalculates it; sign-offs are given again.
-      </span>
+      <span>Newer QuickBooks data is available (as of {latest!.as_of}). Updating recalculates the case; approvals are given again.</span>
       {choosing && newer.length > 1 && (
-        <select className={`${selectClass} h-7 w-auto text-xs`} value={target} onChange={(e) => setId(e.target.value)} aria-label="Newer snapshot">
+        <select className={`${selectClass} h-7 w-auto text-xs`} value={target} onChange={(e) => setId(e.target.value)} aria-label="Newer books">
           {newer.map((s) => (
             <option key={s.id} value={s.id}>
               as of {s.as_of} · imported {formatDateTime(s.imported_at)}

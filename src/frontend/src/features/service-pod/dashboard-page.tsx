@@ -1,16 +1,16 @@
 import { useState, type ReactNode } from "react"
 import { Link } from "react-router"
 import { useQueryClient } from "@tanstack/react-query"
-import { ArrowRight, Bot, CircleAlert, CircleCheck, FileText, Inbox, Mail, RefreshCw, Sparkles, UserRound } from "lucide-react"
+import { ArrowRight, CircleAlert, CircleCheck, Mail, RefreshCw } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
-import type { AiKind, BooksStatus, Dashboard, DashboardPhase, PromiseItem } from "./api"
+import type { BooksStatus, Dashboard, DashboardPhase, PromiseItem } from "./api"
 import type { PodWorkflow } from "@/features/auth/api"
 import { useCurrentUser } from "@/features/auth/hooks"
 
-import { AiBadge, AiCard, Card, LivePulse, LoadError, Loading, Pill } from "./components/bits"
+import { Card, LivePulse, LoadError, Loading, Pill } from "./components/bits"
 import { fmt } from "./flows/shared"
 import { POD_TAG, useDashboard, useIsPodAdmin, useMyQueue } from "./hooks"
 import { CASE_PHASE, formatDateTime, REVIEW_KIND, WORKFLOW_SHORT } from "./labels"
@@ -21,102 +21,33 @@ const PROVIDER: Record<string, string> = { microsoft: "Microsoft 365", brevo: "B
 
 const PHASES: DashboardPhase[] = ["compose", "waiting", "analysis", "review", "ready", "approved", "closed"]
 
-const AI_KIND: Record<AiKind, { label: string; icon: typeof Bot }> = {
-  reply_imported: { label: "replies picked up from the mailbox", icon: Inbox },
-  reply_read: { label: "replies read and checked", icon: Bot },
-  reply_not_read: { label: "replies handed to a person", icon: UserRound },
-  commentary: { label: "cited commentaries drafted", icon: FileText },
-}
-
 function greeting(): string {
   const h = new Date().getHours()
   return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"
 }
 
-/** Who you are, what waits on you, and what the AI did while you were away. */
+/** Who you are and one line on what the AI did lately; the refresh on the right. */
 function Hero({ d, refresh }: { d: Dashboard | undefined; refresh: ReactNode }) {
   const { data: me } = useCurrentUser()
   const admin = useIsPodAdmin()
   const done = d ? Object.values(d.ai_activity.last_7_days).reduce((a, b) => a + b, 0) : 0
   return (
-    <section
-      aria-label="Today"
-      className="relative overflow-hidden rounded-2xl border border-ai-border bg-gradient-to-r from-brand-navy via-[#1d2f63] to-[#3b2a8c] p-5 text-white shadow-[0_18px_40px_-24px_rgb(59_42_140/0.7)]"
-    >
-      <div aria-hidden className="pointer-events-none absolute -top-16 right-10 size-56 rounded-full bg-violet-400/20 blur-3xl" />
-      <div className="relative flex flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0">
-          <p className="flex items-center gap-2 text-xs font-medium text-violet-200">
-            <Sparkles className="size-3.5" aria-hidden /> Finance AI · Service POD
-          </p>
-          <h2 className="mt-1 text-xl font-semibold tracking-tight sm:text-2xl">
-            {greeting()}
-            {me ? `, ${me.full_name}` : ""}
-          </h2>
-          <p className="mt-1 text-sm text-slate-200">
-            The AI handled {done} thing{done === 1 ? "" : "s"} in the last 7 days ·{" "}
-            {admin ? "QuickBooks stays read-only" : "what you prepare goes to a Finance Admin for sign-off"}
-          </p>
-        </div>
-        <div className="flex flex-col items-start gap-3 sm:items-end">
-          {refresh}
-        {d && (
-          <ul className="flex flex-wrap gap-2 text-xs sm:justify-end">
-            {(Object.keys(AI_KIND) as AiKind[]).map((k) => {
-              const Icon = AI_KIND[k].icon
-              return (
-                <li key={k} className="flex items-center gap-1.5 rounded-lg bg-white/10 px-2.5 py-1.5 ring-1 ring-white/15 backdrop-blur" title={AI_KIND[k].label}>
-                  <Icon className="size-3.5 text-violet-200" aria-hidden />
-                  <span className="font-semibold tabular-nums">{d.ai_activity.last_7_days[k]}</span>
-                  <span className="text-slate-200">{AI_KIND[k].label}</span>
-                </li>
-              )
-            })}
-          </ul>
-        )}
-        </div>
+    <section aria-label="Today" className="flex flex-wrap items-end justify-between gap-3">
+      <div className="min-w-0">
+        <h2 className="text-lg font-semibold tracking-tight text-brand-navy dark:text-foreground">
+          {greeting()}
+          {me ? `, ${me.full_name}` : ""}
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          {done > 0 ? `The AI handled ${done} thing${done === 1 ? "" : "s"} in the last 7 days. ` : ""}
+          {admin ? "QuickBooks stays read-only." : "What you prepare goes to a Finance Admin for sign-off."}
+        </p>
       </div>
+      {refresh}
     </section>
   )
 }
 
-function ago(iso: string): string {
-  const mins = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60_000))
-  if (mins < 60) return `${mins} min ago`
-  const hours = Math.round(mins / 60)
-  return hours < 24 ? `${hours} h ago` : `${Math.round(hours / 24)} d ago`
-}
-
-/** The automation's latest work, from the audit trail. */
-function AiActivityFeed({ d }: { d: Dashboard }) {
-  const items = d.ai_activity.recent
-  return (
-    <AiCard title="AI activity" hint="What the automation did lately, as the audit trail records it. People still approve every step." badge={<AiBadge label="Live" />}>
-      {items.length === 0 ? (
-        <p className="py-4 text-center text-sm text-muted-foreground">Nothing yet: the AI acts when replies arrive or commentary is drafted.</p>
-      ) : (
-        <ul className="space-y-2.5">
-          {items.map((e) => {
-            const Icon = AI_KIND[e.kind].icon
-            return (
-              <li key={`${e.at}-${e.summary}`} className="flex gap-2.5 text-sm">
-                <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-ai-soft text-ai ring-1 ring-ai-border">
-                  <Icon className="size-3.5" aria-hidden />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="line-clamp-2">{e.summary}</span>
-                  <span className="text-xs text-muted-foreground">{ago(e.at)}</span>
-                </span>
-              </li>
-            )
-          })}
-        </ul>
-      )}
-    </AiCard>
-  )
-}
-
-/** The latest Treasury forecast's base cash, week by week, against the buffer. */
 function CashRunway({ d }: { d: Dashboard }) {
   const cash = d.cash
   if (!cash) {
@@ -479,11 +410,11 @@ function NeedsYou() {
   ]
   return (
     <Card
-      title="Human-in-the-Loop: Needs You Now"
+      title="Needs you"
       hint={
         admin
-          ? "Authorized human sign-offs, email draft checks, and posting confirmations"
-          : "Review tasks on your cases. Sign-offs, sending and postings go to a Finance Admin."
+          ? "Sign-offs, emails to send and postings to confirm."
+          : "Review items on your cases. Sign-offs, sending and postings go to a Finance Admin."
       }
       actions={
         q.count > 5 ? (
@@ -496,8 +427,8 @@ function NeedsYou() {
       {q.isPending && <Loading what="your queue" />}
       {!q.isPending && items.length === 0 && (
         <div className="py-6 text-center text-xs text-muted-foreground">
-          <p className="font-semibold text-emerald-600 dark:text-emerald-400">All caught up! ✨</p>
-          <p className="mt-0.5">{admin ? "No tasks currently require human sign-off." : "No review task is waiting on you."}</p>
+          <p className="font-semibold text-emerald-700 dark:text-emerald-400">All caught up</p>
+          <p className="mt-0.5">{admin ? "Nothing is waiting for your sign-off." : "No review item is waiting on you."}</p>
         </div>
       )}
       <ul className="divide-y">
@@ -556,12 +487,11 @@ function sinceUpdate(at: number): string {
 function RefreshBar({ updatedAt, fetching }: { updatedAt: number; fetching: boolean }) {
   const client = useQueryClient()
   return (
-    <div className="flex items-center gap-2 text-xs text-slate-300">
+    <div className="flex items-center gap-2 text-xs text-muted-foreground">
       {updatedAt > 0 && <span>Updated {sinceUpdate(updatedAt)}</span>}
       <Button
         size="sm"
         variant="outline"
-        className="border-white/25 bg-white/10 text-white hover:bg-white/20 hover:text-white"
         title="Figures also refresh by themselves every minute"
         disabled={fetching}
         onClick={() => void client.invalidateQueries({ queryKey: [POD_TAG] })}
@@ -591,12 +521,7 @@ export function DashboardPage() {
 
         <section aria-label="Workflows" className="space-y-2.5">
           <div className="flex items-center justify-between">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-              {workflows.length === 5 ? "Workflows" : "Your workflows"}
-            </h2>
-            <span className="text-xs text-muted-foreground">
-              {workflows.length} active workflow{workflows.length === 1 ? "" : "s"}
-            </span>
+            <h2 className="text-sm font-semibold text-brand-navy dark:text-foreground">Workflows</h2>
           </div>
           <WorkflowCards />
         </section>
@@ -612,7 +537,6 @@ export function DashboardPage() {
               {has("ar_collections") && <Promises d={d} />}
             </div>
             <div className="min-w-0 space-y-6">
-              <AiActivityFeed d={d} />
               {has("treasury") && <CashRunway d={d} />}
               <EmailHealth d={d} />
               <Aging d={d} />

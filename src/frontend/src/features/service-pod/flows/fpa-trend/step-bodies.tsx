@@ -408,7 +408,7 @@ function Overview({ s }: { s: FpaState }) {
             <div>
               <dt className="text-xs text-muted-foreground">Operating margin shift</dt>
               <dd className="font-semibold tabular-nums">
-                {change.margin_pp_exact === null ? "undefined" : `${pct(change.margin_pp_exact, 2).replace("%", "")} pp`}
+                {change.margin_pp_exact === null ? "n/a" : `${pct(change.margin_pp_exact, 2).replace("%", "")} pp`}
                 <span className="block text-xs font-normal text-muted-foreground">
                   exact; {change.margin_pp_displayed === null ? "-" : `${pct(change.margin_pp_displayed, 1).replace("%", "")} pp`} between the rounded margins
                 </span>
@@ -606,7 +606,7 @@ function MarginBridge({ s, change }: { s: FpaState; change: FpaChange }) {
     <>
       <div className="grid gap-3 sm:grid-cols-4">
         <Kpi label="Profit change" value={signed(change.operating_profit.change, s.currency)} />
-        <Kpi label="Margin shift (exact)" value={change.margin_pp_exact === null ? "undefined" : `${pct(change.margin_pp_exact, 2).replace("%", "")} pp`} />
+        <Kpi label="Margin shift (exact)" value={change.margin_pp_exact === null ? "n/a" : `${pct(change.margin_pp_exact, 2).replace("%", "")} pp`} />
         <Kpi label="Revenue effect" value={signed(change.bridge.revenue, s.currency)} />
         <Kpi label="Cost effect" value={signed(String(Number(change.bridge.cost_of_services) + Number(change.bridge.operating_expense)), s.currency)} />
       </div>
@@ -821,7 +821,7 @@ function Workings({ c, s }: { c: CaseDetail; s: FpaState }) {
               numbers={`${marginLabel(m.margin_pct)} − ${marginLabel(prior.margin_pct)}`}
               result={
                 m.margin_pct === null || prior.margin_pct === null
-                  ? "undefined"
+                  ? "n/a"
                   : `${pct(String(Number(m.margin_pct) - Number(prior.margin_pct)), 2).replace("%", "")} pp`
               }
             />
@@ -852,11 +852,11 @@ function loadRules(): WatchRules {
 
 /** Share of revenue in %, or null when revenue is zero */
 const share = (part: string, revenue: string) => (Number(revenue) === 0 ? null : (100 * Number(part)) / Number(revenue))
-const ratio = (v: number | null) => (v === null ? "undefined" : `${v.toFixed(1)}%`)
-const pp = (v: number | null) => (v === null ? "undefined" : `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(2)} pp`)
+const ratio = (v: number | null) => (v === null ? "n/a" : `${v.toFixed(1)}%`)
+const pp = (v: number | null) => (v === null ? "n/a" : `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(2)} pp`)
 /** "USD 405" with no sign, for sentences that say rose / fell / up */
 const plainAmount = (v: string, currency: string) => amount(String(Math.abs(Number(v))), currency)
-const plainPct = (v: string | null) => (v === null ? "undefined" : `${Math.abs(Number(v)).toFixed(1)}%`)
+const plainPct = (v: string | null) => (v === null ? "n/a" : `${Math.abs(Number(v)).toFixed(1)}%`)
 const marginOf = (m: FpaMetric) => (m.margin_pct === null ? null : Number(m.margin_pct))
 
 interface Suggestion {
@@ -979,7 +979,7 @@ function MarginWatch({ c, s, change }: { c: CaseDetail; s: FpaState; change: Fpa
       <Card title="What happened" hint="Plain words first; the workings follow.">
         <div className="flex flex-wrap items-start gap-2">
           <Pill
-            label={direction === "down" ? "Margin down" : direction === "up" ? "Margin up" : direction === "flat" ? "Margin steady" : "Margin undefined"}
+            label={direction === "down" ? "Margin down" : direction === "up" ? "Margin up" : direction === "flat" ? "Margin steady" : "Margin n/a"}
             tone={direction === "down" ? "bad" : direction === "up" ? "good" : "neutral"}
           />
           <div className="min-w-0 flex-1 space-y-1 text-sm">

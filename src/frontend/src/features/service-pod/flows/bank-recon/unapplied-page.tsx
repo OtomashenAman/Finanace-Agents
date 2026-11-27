@@ -6,7 +6,6 @@ import { Input } from "@/components/ui/input"
 
 import type { BankWorklist, Snapshot } from "../../api"
 import { Card, Empty, LoadError, Loading, Pill } from "../../components/bits"
-import { JourneyStrip } from "../../components/case-steps"
 import { WorkflowWorkspace } from "../../components/workspace"
 import { useBankWorklist, useCreateCase, useSnapshotRows } from "../../hooks"
 import { CASE_STATUS } from "../../labels"
@@ -14,7 +13,6 @@ import { attempt, selectClass } from "../../ui"
 import { fmt } from "../shared"
 import { Kpi, SourceLine, Toolbar } from "../shared-ui"
 import { HOME_LABEL } from "./meta"
-import { BANK_STEPS } from "./steps"
 
 function OpenReceipt({ row, snapshot }: { row: BankWorklist["rows"][number]; snapshot: Snapshot }) {
   const create = useCreateCase()
@@ -113,7 +111,6 @@ export function UnappliedCashPage() {
 
   return (
     <WorkflowWorkspace workflow="bank_recon" homeLabel={HOME_LABEL}>
-      <JourneyStrip workflow="bank_recon" home={HOME_LABEL} steps={BANK_STEPS} />
       {isPending && <Loading what="receipts" />}
       {isError && <LoadError what="receipts (you need a role in Bank-to-Invoice)" />}
       {data && !data.snapshot && <Empty>No snapshot with bank receipts yet. Add a bank statement on Sources.</Empty>}

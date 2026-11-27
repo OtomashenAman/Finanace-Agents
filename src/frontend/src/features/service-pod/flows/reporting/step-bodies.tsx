@@ -98,7 +98,7 @@ function Statements({ c }: { c: CaseDetail }) {
               <td className="py-1.5 pr-3">Operating margin</td>
               <td className="py-1.5 pr-3 text-right tabular-nums">{marginLabel(prior.margin_pct)}</td>
               <td className="py-1.5 pr-3 text-right tabular-nums">{marginLabel(cur.margin_pct)}</td>
-              <td className="py-1.5 text-right tabular-nums">{change.margin_pp_exact === null ? "undefined" : `${pct(change.margin_pp_exact, 2).replace("%", "")} pp`}</td>
+              <td className="py-1.5 text-right tabular-nums">{change.margin_pp_exact === null ? "n/a" : `${pct(change.margin_pp_exact, 2).replace("%", "")} pp`}</td>
             </tr>
           </tbody>
         </table>

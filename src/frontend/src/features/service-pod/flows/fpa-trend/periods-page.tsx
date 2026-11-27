@@ -5,14 +5,12 @@ import { Button } from "@/components/ui/button"
 
 import type { FpaPeriodSource } from "../../api"
 import { Card, DemoBadge, Empty, LoadError, Loading, Pill } from "../../components/bits"
-import { JourneyStrip } from "../../components/case-steps"
 import { snapshotKey, splitLatest } from "../../components/latest"
 import { WorkflowWorkspace } from "../../components/workspace"
 import { useCreateCase, useFpaPeriods } from "../../hooks"
 import { CASE_STATUS } from "../../labels"
 import { attempt, selectClass } from "../../ui"
 import { HOME_LABEL, monthLabel } from "./meta"
-import { FPA_STEPS } from "./steps"
 
 /** Pick consecutive months of one source and start the analysis (deck FP&A step 1). */
 function StartAnalysis({ source }: { source: FpaPeriodSource }) {
@@ -86,7 +84,6 @@ export function FpaPeriodsPage() {
   const visible = allSnapshots ? (data?.sources ?? []) : groups.latest
   return (
     <WorkflowWorkspace workflow="fpa_trend" homeLabel={HOME_LABEL}>
-      <JourneyStrip workflow="fpa_trend" home={HOME_LABEL} steps={FPA_STEPS} />
       {isPending && <Loading what="the periods" />}
       {isError && <LoadError what="the periods" />}
       {data && data.sources.length === 0 && (
